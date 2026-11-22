@@ -122,7 +122,13 @@ public class TopDownController : MonoBehaviour
     [Header("组件引用")]
     [SerializeField] private Camera mainCamera;
     [SerializeField] private Animator animator;
-    public Animator DeathAnimator => animator;
+    public Animator DeathAnimator => frameVisual != null ? null : animator;
+    public bool IsDead => isDead;
+    public Vector3 VisualMoveInput => moveInput;
+    public bool CanUseCombatActions => enabled && canPlayerMove && !isDead && !IsSettlementBlockingInput() && ShouldShowWeaponVisuals()
+        && (PlayerStateManager.instance == null || !PlayerStateManager.instance.isSettingUIActive);
+    private PlayerMeleeCombat meleeCombat;
+    private PlayerFrameVisual frameVisual;
 
     [Header("饥饿/氧气受伤害反馈")]
     [Tooltip("为空则从 mainCamera 上取 CameraFollow")]
@@ -263,6 +269,8 @@ public class TopDownController : MonoBehaviour
 
     void Awake()
     {
+        meleeCombat = GetComponent<PlayerMeleeCombat>();
+        frameVisual = GetComponent<PlayerFrameVisual>();
         rb = GetComponent<Rigidbody>();
         if (animator == null) animator = GetComponent<Animator>();
         CacheHitFlashRenderersIfNeeded();
@@ -328,6 +336,13 @@ public class TopDownController : MonoBehaviour
     private void UpdateWeaponVisibility()
     {
         bool show = ShouldShowWeaponVisuals();
+        if (meleeCombat != null)
+        {
+            // The old primary component now supplies magic projectiles on Fire2.
+            if (primaryWeapon != null) primaryWeapon.gameObject.SetActive(show);
+            if (secondaryWeapon != null) secondaryWeapon.gameObject.SetActive(false);
+            return;
+        }
         if (primaryWeapon != null)
             primaryWeapon.gameObject.SetActive(show);
         if (secondaryWeapon != null)
@@ -364,6 +379,7 @@ public class TopDownController : MonoBehaviour
     /// <summary>受击反馈：触发 Animator 上的 Hit Trigger（死亡时不播放）。</summary>
     public void PlayHitAnimation()
     {
+        if (frameVisual != null) frameVisual.Flash();
         if (isDead || animator == null || string.IsNullOrEmpty(hitTriggerName)) return;
         animator.SetTrigger(hitTriggerName);
     }
@@ -510,6 +526,7 @@ public class TopDownController : MonoBehaviour
         if (RunSessionManager.Instance != null && RunSessionManager.Instance.IsEndingRun) return;
         if (isDead) return; // 防止重复调用
         isDead = true;
+        if (meleeCombat != null) meleeCombat.Cancel();
 
         // 触发动画
         if (animator != null)
@@ -537,6 +554,7 @@ public class TopDownController : MonoBehaviour
 
     public void StopForRunEnd()
     {
+        if (meleeCombat != null) meleeCombat.Cancel();
         moveInput = Vector3.zero;
         if (rb != null) rb.velocity = Vector3.zero;
         if (primaryWeapon != null) primaryWeapon.SetShooting(false);
@@ -667,11 +685,21 @@ public class TopDownController : MonoBehaviour
     void Update()
     {
         if (isDead || IsSettlementBlockingInput()) return;
+        if (CombatHitPause.IsPaused(gameObject)) return;
+        if (PlayerStateManager.instance != null && PlayerStateManager.instance.isSettingUIActive)
+        {
+            moveInput = Vector3.zero;
+            if (meleeCombat != null) meleeCombat.Cancel();
+            if (primaryWeapon != null) primaryWeapon.SetShooting(false);
+            if (secondaryWeapon != null) secondaryWeapon.SetShooting(false);
+            return;
+        }
         // 0. 检查战斗状态切换
         CheckCombatToggle();
 
         // 1. 输入处理
         HandleMovementInput();
+        if (TryResolveAimPoint(Input.mousePosition, out var freshAim, out _)) currentAimPoint = freshAim;
 
         // 仅在「大地图战斗 + 本地战斗姿态」下处理射击（与武器显隐一致）
         if (ShouldShowWeaponVisuals())
@@ -680,6 +708,7 @@ public class TopDownController : MonoBehaviour
         }
         else
         {
+            if (meleeCombat != null) meleeCombat.Cancel();
             if (animator != null)
             {
                 if (primaryWeapon != null)
@@ -706,6 +735,8 @@ public class TopDownController : MonoBehaviour
     void FixedUpdate()
     {
         if (isDead || IsSettlementBlockingInput()) return;
+        if (CombatHitPause.IsPaused(gameObject)) return;
+        if (meleeCombat != null && meleeCombat.LocksMovement) return;
         // 物理移动和旋转建议在 FixedUpdate 中进行
         Move();
         Turn();
@@ -819,6 +850,19 @@ public class TopDownController : MonoBehaviour
     #region --- 武器输入处理 ---
     private void HandleWeaponInput()
     {
+        if (meleeCombat != null)
+        {
+            meleeCombat.Tick(Input.GetButtonDown("Fire1"), Input.GetButton("Fire1"), Time.deltaTime);
+            bool ranged = CanUseCombatActions && !meleeCombat.IsAttacking && Input.GetButton("Fire2")
+                && WeaponStatsManager.Instance != null && WeaponStatsManager.Instance.isSecondaryEnable
+                && (UnityEngine.EventSystems.EventSystem.current == null || !UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject());
+            if (primaryWeapon != null)
+            {
+                primaryWeapon.SetShooting(ranged);
+                if (ranged) primaryWeapon.HandleShooting(currentAimPoint, mouseIsActive);
+            }
+            return;
+        }
         // 主武器开火
         if (primaryWeapon != null)
         {
@@ -960,6 +1004,7 @@ public class TopDownController : MonoBehaviour
     {
         canPlayerMove = enabled;
         if (enabled) return;
+        if (meleeCombat != null) meleeCombat.Cancel();
 
         moveInput = Vector3.zero;
         if (rb != null)
@@ -1336,6 +1381,7 @@ public class TopDownController : MonoBehaviour
     // --- 动画与特效 ---
     private void UpdateAnimation()
     {
+        if (frameVisual != null) return;
         if (animator == null) return;
         // 简单的移动混合树控制
         animator.SetFloat(speedParamName, moveInput.magnitude, 0.1f, Time.deltaTime);
@@ -1349,6 +1395,7 @@ public class TopDownController : MonoBehaviour
     // 新增：在禁用时清理武器
     private void OnDisable()
     {
+        if (meleeCombat != null) meleeCombat.Cancel();
         if (hitFlashCoroutine != null)
         {
             StopCoroutine(hitFlashCoroutine);

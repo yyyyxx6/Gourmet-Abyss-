@@ -319,6 +319,15 @@ public class BattleValManager : PersistentMonoSingleton<BattleValManager>
 
         return true;
     }
+
+    public bool TryConsumeMeleeDurability()
+    {
+        if (primaryAmmoCurrent <= 0) { OnPrimaryAmmoEmpty?.Invoke(); return false; }
+        primaryAmmoCurrent--;
+        primaryReserveAmmoCurrent = primaryAmmoCurrent;
+        OnPrimaryAmmoChanged?.Invoke();
+        return true;
+    }
     public bool CanConsumePrimaryAmmo()
     {
         return primaryReserveAmmoCurrent >= primaryAmmoConsumePerShot;
@@ -483,6 +492,16 @@ public class BattleValManager : PersistentMonoSingleton<BattleValManager>
         // 弹夹容量（用于新增的弹夹进度条）
         primaryReserveAmmoMax = WeaponStatsManager.Instance.primaryMagazineCapacity;
         secondaryReserveAmmoMax = WeaponStatsManager.Instance.secondaryMagazineCapacity;
+        if (WeaponStatsManager.Instance.useMeleeLoadout)
+        {
+            // Fire1 durability has no reload; Fire2 retains the former projectile reservoir/magazine.
+            primaryAmmoMax = Mathf.Max(0, WeaponStatsManager.Instance.meleeDurabilityMax);
+            primaryAmmoConsumePerShot = 1;
+            primaryReserveAmmoMax = primaryAmmoMax;
+            secondaryAmmoMax = WeaponStatsManager.Instance.primaryAmmoMax;
+            secondaryAmmoConsumePerShot = WeaponStatsManager.Instance.primaryAmmoConsumePerShot;
+            secondaryReserveAmmoMax = WeaponStatsManager.Instance.primaryMagazineCapacity;
+        }
         oxygenCurrent = oxygenMax;
 
         // 总弹药：初始满（第一次弹夹免费，不在此时扣除）
@@ -562,6 +581,15 @@ public class BattleValManager : PersistentMonoSingleton<BattleValManager>
         {
             primaryReserveAmmoMax = WeaponStatsManager.Instance.primaryMagazineCapacity;
             secondaryReserveAmmoMax = WeaponStatsManager.Instance.secondaryMagazineCapacity;
+            if (WeaponStatsManager.Instance.useMeleeLoadout)
+            {
+                primaryAmmoMax = Mathf.Max(0, WeaponStatsManager.Instance.meleeDurabilityMax);
+                primaryAmmoConsumePerShot = 1;
+                primaryReserveAmmoMax = primaryAmmoMax;
+                secondaryAmmoMax = Mathf.Max(0, newPrimaryAmmoMax);
+                secondaryAmmoConsumePerShot = Mathf.Max(1, newPrimaryAmmoConsume);
+                secondaryReserveAmmoMax = WeaponStatsManager.Instance.primaryMagazineCapacity;
+            }
         }
         else
         {

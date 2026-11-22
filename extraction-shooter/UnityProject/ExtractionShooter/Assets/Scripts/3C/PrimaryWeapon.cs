@@ -5,6 +5,14 @@ using System.Collections.Generic;
 
 public class PrimaryWeapon : MonoBehaviour
 {
+    [Tooltip("新战斗方案：作为右键魔法弹，使用副武器弹药UI；旧数据字段保持兼容")]
+    public bool usesSecondarySlot;
+    private bool CanConsumeAmmo() => BattleValManager.Instance != null && (usesSecondarySlot
+        ? BattleValManager.Instance.CanConsumeSecondaryAmmo() : BattleValManager.Instance.CanConsumePrimaryAmmo());
+    private bool CanReloadAmmo() => BattleValManager.Instance != null && (usesSecondarySlot
+        ? BattleValManager.Instance.CanReloadSecondaryMagazine() : BattleValManager.Instance.CanReloadPrimaryMagazine());
+    private bool ConsumeAmmo() => BattleValManager.Instance != null && (usesSecondarySlot
+        ? BattleValManager.Instance.TryConsumeSecondaryAmmo() : BattleValManager.Instance.TryConsumePrimaryAmmo());
     [Header("武器设置")]
     [SerializeField] private GameObject bulletPrefab; // 子弹预制体
     [SerializeField] private Transform firePoint;     // 枪口位置
@@ -230,9 +238,9 @@ public class PrimaryWeapon : MonoBehaviour
         }
 
         // 弹夹已空：按下开火键后直接进入充能
-        if (shooting && BattleValManager.Instance != null && !BattleValManager.Instance.CanConsumePrimaryAmmo())
+        if (shooting && BattleValManager.Instance != null && !CanConsumeAmmo())
         {
-            if (BattleValManager.Instance.CanReloadPrimaryMagazine())
+            if (CanReloadAmmo())
             {
                 StartPrimaryReload();
             }
@@ -469,10 +477,10 @@ public class PrimaryWeapon : MonoBehaviour
         // 检查弹药
         if (BattleValManager.Instance != null)
         {
-            if (!BattleValManager.Instance.TryConsumePrimaryAmmo())
+            if (!ConsumeAmmo())
             {
                 if (debugMode) Debug.Log("主武器弹药不足，开始充能！");
-                if (BattleValManager.Instance.CanReloadPrimaryMagazine())
+                if (CanReloadAmmo())
                     StartPrimaryReload();
                 else
                 {
@@ -483,7 +491,7 @@ public class PrimaryWeapon : MonoBehaviour
                 return;
             }
         }
-        AudioManager.Instance.PlayAudio("0");
+        if (AudioManager.Instance != null) AudioManager.Instance.PlayAudio("0");
         // 重置枪口下垂计时器
         currentMuzzleDownAngle = 0f;
 
@@ -829,6 +837,7 @@ public class PrimaryWeapon : MonoBehaviour
         Projectile projectile = bulletObj.GetComponent<Projectile>();
         if (projectile != null)
         {
+            projectile.monstersOnly = usesSecondarySlot;
             // 计算所有子弹属性
             float finalDamage = baseDamage * damageMultiplier;
             float finalSize = bulletSize * bulletSizeMultiplier;
@@ -1143,7 +1152,8 @@ public class PrimaryWeapon : MonoBehaviour
         // 充能完成：装填弹夹
         if (BattleValManager.Instance != null)
         {
-            BattleValManager.Instance.ReloadPrimaryMagazine();
+            if (usesSecondarySlot) BattleValManager.Instance.ReloadSecondaryMagazine();
+            else BattleValManager.Instance.ReloadPrimaryMagazine();
         }
 
         // 充能结束：恢复到“进入充能瞬间”的姿态基准

@@ -3,6 +3,7 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody))]
 public class Projectile : MonoBehaviour
 {
+    public bool monstersOnly;
     [Header("子弹基础参数")]
     [SerializeField] private float speed = 20f;
     [SerializeField] private float lifeTime = 5f;
@@ -313,6 +314,8 @@ public class Projectile : MonoBehaviour
 
     private void HandleCollision(GameObject hitObject, Vector3 hitPoint)
     {
+        EnemyHealth health = hitObject.GetComponentInParent<EnemyHealth>();
+        if (monstersOnly && health != null && health.IsGatherable) return;
         // 检查无敌时间
         if (Time.time - spawnTime < invulnerableTime)
         {
@@ -456,6 +459,7 @@ public class Projectile : MonoBehaviour
             if (obj == primaryTarget) continue; // 避免对主目标再打一次 AOE
 
             EnemyHealth eh = obj.GetComponent<EnemyHealth>();
+            if (monstersOnly && eh != null && eh.IsGatherable) continue;
             if (eh == null) continue;
 
             Vector3 targetPos = col.ClosestPoint(hitPoint);
@@ -504,6 +508,7 @@ public class Projectile : MonoBehaviour
             Projectile childProj = child.GetComponent<Projectile>();
             if (childProj != null)
             {
+                childProj.monstersOnly = monstersOnly;
                 // 子弹属性基于父子弹进行初始化（伤害已按比例衰减）
                 childProj.Initialize(
                     dir,

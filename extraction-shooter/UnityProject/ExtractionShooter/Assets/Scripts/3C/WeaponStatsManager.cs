@@ -58,6 +58,27 @@ public class LevelParamRateItem
 
 public class WeaponStatsManager : PersistentMonoSingleton<WeaponStatsManager>
 {
+    [Header("战镐近战（原 primary 字段保留为魔法弹的兼容数据，不改变旧技能ID）")]
+    public bool useMeleeLoadout = true;
+    public float meleeDamage1 = 10f, meleeDamage2 = 12f, meleeDamage3 = 20f;
+    public int meleeDurabilityMax = 100;
+    public float meleeRange = 2f, meleeArcAngle = 110f, meleeSlamRadius = 1.4f, meleeSlamOffset = 1.5f;
+    public float meleeDuration1 = 0.4f, meleeDuration2 = 0.4f, meleeDuration3 = 0.6f;
+    public float meleeComboWindow = 0.3f;
+    [Range(0f, 1f)] public float meleeHitFraction = 0.45f;
+    [Tooltip("各段命中进度；-1沿用公共命中比例，0为动作起始更新帧，1为动作末尾。")]
+    [Range(-1f, 1f)] public float meleeHitFraction1 = -1f, meleeHitFraction2 = -1f, meleeHitFraction3 = -1f;
+    [Tooltip("动作达到此进度后接受下一段的预输入；1表示只在段后续击窗口输入。")]
+    [Range(0f, 1f)] public float meleeQueueStartFraction = 0.65f;
+    [Min(0f)] public float meleeDamageMultiplier = 1f;
+    public float MeleeDamage(int step) => Mathf.Max(0f, step == 0 ? meleeDamage1 : step == 1 ? meleeDamage2 : meleeDamage3);
+    public float MeleeDuration(int step) => Mathf.Max(0.05f, step == 0 ? meleeDuration1 : step == 1 ? meleeDuration2 : meleeDuration3);
+    public float MeleeHitFraction(int step)
+    {
+        float perStep = step == 0 ? meleeHitFraction1 : step == 1 ? meleeHitFraction2 : meleeHitFraction3;
+        return Mathf.Clamp01(perStep < 0f ? meleeHitFraction : perStep);
+    }
+    public float MeleeQueueStartFraction => Mathf.Clamp01(meleeQueueStartFraction);
     [Header("宠物状态（进入战斗时由 PetManager 读取）")]
     public List<PetStateEntry> petStateList = new List<PetStateEntry>();
 
@@ -68,7 +89,7 @@ public class WeaponStatsManager : PersistentMonoSingleton<WeaponStatsManager>
         public bool isEnabled;
     }
 
-    [Header("主武器数值")]
+    [Header("副武器魔法弹数值（保留旧 primary 字段/技能ID兼容）")]
     public bool isPrimaryEnable=true;
     public float primaryFireRate = 0.2f;
     public int primaryPelletCount = 1;
@@ -91,7 +112,7 @@ public class WeaponStatsManager : PersistentMonoSingleton<WeaponStatsManager>
     [Range(0f, 1f)] public float primaryAOEEdgeMinDamageRatio = 0.3f;
     public GameObject primaryAOEEffectPrefab;
 
-    [Header("副武器数值")]
+    [Header("旧激光数值（新方案停用，仅保留序列化兼容）")]
     public bool isSecondaryEnable=true;
     public float secondaryDamageValue = 20f;
     public float secondaryFireRate = 0.5f;

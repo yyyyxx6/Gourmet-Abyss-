@@ -182,6 +182,7 @@ public class BossAI : MonoBehaviour
 
     private void Update()
     {
+        if (CombatHitPause.IsPaused(gameObject)) return;
         if (state == BossState.Dead) return;
 
         RefreshPlayerTarget();

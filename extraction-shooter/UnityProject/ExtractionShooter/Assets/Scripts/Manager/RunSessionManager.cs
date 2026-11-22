@@ -158,7 +158,9 @@ public sealed class RunSessionManager : MonoBehaviour
         if (reason == RunEndReason.Death)
         {
             PrepareDeathAnimator(dyingPlayer.DeathAnimator);
-            deathPresentationRoutine = StartCoroutine(ShowDeathResultAfterAnimation(result, ownedGathered));
+            var frameVisual = dyingPlayer.GetComponent<PlayerFrameVisual>();
+            deathPresentationRoutine = StartCoroutine(ShowDeathResultAfterAnimation(result, ownedGathered,
+                frameVisual != null ? frameVisual.DeathDuration : 0f));
         }
         else
         {
@@ -179,10 +181,10 @@ public sealed class RunSessionManager : MonoBehaviour
     }
 
     private IEnumerator ShowDeathResultAfterAnimation(RunResultSnapshot result,
-        IReadOnlyDictionary<ResourceType, long> ownedGathered)
+        IReadOnlyDictionary<ResourceType, long> ownedGathered, float frameDeathDuration)
     {
         float elapsed = 0f;
-        float minimumDelay = Mathf.Max(0f, deathPresentationDelay);
+        float minimumDelay = Mathf.Max(frameDeathDuration, Mathf.Max(0f, deathPresentationDelay));
         bool stateEntered = false;
         try
         {

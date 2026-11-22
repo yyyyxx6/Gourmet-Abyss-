@@ -15,6 +15,19 @@ public class EnemyHealth : MonoBehaviour
     [Header("生命值设置")]
     [SerializeField] private float maxHealth = 100f;
     [SerializeField] private float currentHealth;
+    public bool IsGatherable => healthBarType == HealthBarType.Gatherable;
+
+    public void ApplyMeleeKnockback(Vector3 direction, float distance)
+    {
+        if (IsDead || IsGatherable) return;
+        var agent = GetComponent<UnityEngine.AI.NavMeshAgent>();
+        if (agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh)
+        {
+            Vector3 desired = transform.position + direction * distance;
+            if (UnityEngine.AI.NavMesh.SamplePosition(desired, out var hit, distance, agent.areaMask))
+                agent.Warp(hit.position);
+        }
+    }
     
     [Header("进度条UI设置")]
     [SerializeField] private RectTransform whiteBar;      // 白色进度条RectTransform
@@ -92,7 +105,7 @@ public class EnemyHealth : MonoBehaviour
     private Vector3 lastHitPoint; // 记录最后一次击中点
     private bool isDead = false;
 
-    public bool IsDead => isDead;
+    public bool IsDead => isDead || currentHealth <= 0f;
     
     // 进度条相关变量
     [SerializeField] private HealthBarType healthBarType = HealthBarType.Monster;

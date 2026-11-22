@@ -177,6 +177,7 @@ public class EnemyAI : MonoBehaviour
     
     private void Update()
     {
+        if (CombatHitPause.IsPaused(gameObject)) return;
         // 根据当前状态执行对应逻辑
         switch (currentState)
         {

@@ -519,6 +519,26 @@
 20 LootPumkin · 21 None · 22 Furniture_Clock · 23 Furniture_Chair</code></pre>
   <p class="muted">例：<code>0:20</code> = 20 金币；<code>20:250</code> = 250 个南瓜（类型编号 20）。多级：<code>0:5|0:5|0:5</code> = 连续三级各 5 金币。</p>
 
+  <h2 id="melee-config">三段近战配表</h2>
+  <p>调整 <code>Assets/CSV/初始数值配置.csv</code> 的“初始值”列即可改变近战参数。当前数值是可调整的初值，不是写死的玩法要求。保留 statID，不要重排或复用编号。</p>
+  <table>
+    <thead><tr><th>statID</th><th>配置内容</th><th>单位 / 含义</th></tr></thead>
+    <tbody>
+      <tr><td>72–74</td><td>第一 / 二 / 三段基础伤害</td><td>各段独立，最终伤害再乘统一倍率85</td></tr>
+      <tr><td>75</td><td>最大耐久</td><td>非负整数；进关补满，每段出手消耗1</td></tr>
+      <tr><td>76–79</td><td>挥砍半径、扇形角度、下砸半径、下砸前移距离</td><td>世界单位 / 角度；特效和伤害判定共用</td></tr>
+      <tr><td>80–82</td><td>第一 / 二 / 三段动作时长</td><td>秒；攻击帧按进度铺满该段时长</td></tr>
+      <tr><td>83</td><td>段后续击窗口</td><td>秒；动作结束后，等待下一次点击继续连段的时间</td></tr>
+      <tr><td>84</td><td>公共命中进度</td><td>0–1；0为动作起始更新帧，1为动作末尾；供未单独配置的段使用</td></tr>
+      <tr><td>85</td><td>近战统一伤害倍率</td><td>非负数；1为原伤害</td></tr>
+      <tr><td>86–88</td><td>第一 / 二 / 三段命中进度</td><td>-1继承84；填0–1可分别对齐挥砍接触帧和下砸落地帧</td></tr>
+      <tr><td>89</td><td>预输入起始进度</td><td>0–1；例如0.65表示动作65%后点击可缓存下一段；1表示仅在段后续击窗口输入。长按连击不受预输入起点限制。</td></tr>
+    </tbody>
+  </table>
+  <p><strong>持久调参：</strong>保存CSV后，停止并重新进入Play才会重新读取。只回城再进关不会重读CSV。当前不提供运行时自动热加载。</p>
+  <p><strong>临时试玩：</strong>Play时可在 <code>WeaponStatsManager</code> Inspector调试字段；时长和命中时点从下一次出手生效，最大耐久在新一局重置时应用。Inspector临时改动停止Play后不保留，确定后写回CSV。</p>
+  <p>本次保留84的兼容作用，86–88缺省继承84、89缺省为0.65；旧表不补这些行也维持原有节奏。现有待机/行走帧率在 <code>LittleDevilFrames.asset</code> 配置，攻击动画的速度由80–82控制。</p>
+
   <h2 id="tips">策划协作提示</h2>
   <ul>
     <li>改<strong>地图绑定顺序、关卡 statsId 列表</strong>前，先全局搜技能表里用到的 <code>(30,</code> <code>(31,</code> <code>(49,(</code>，避免旧数据失效。</li>

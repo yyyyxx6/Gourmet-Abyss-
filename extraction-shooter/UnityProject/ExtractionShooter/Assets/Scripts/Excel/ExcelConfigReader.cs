@@ -507,6 +507,24 @@ public class ExcelConfigReader : PersistentMonoSingleton<ExcelConfigReader>
             case 68: wsm.primaryAOEEdgeMinDamageRatio = Mathf.Clamp01(stat.initialValue); break;
             case 69: wsm.restaurantDishQueueSlotCount = Mathf.Max(1, (int)stat.initialValue); break;
             case 70: wsm.restaurantCustomerPrefabCount = Mathf.Max(0, (int)stat.initialValue); break;
+            case 72: wsm.meleeDamage1 = stat.initialValue; break;
+            case 73: wsm.meleeDamage2 = stat.initialValue; break;
+            case 74: wsm.meleeDamage3 = stat.initialValue; break;
+            case 75: wsm.meleeDurabilityMax = Mathf.Max(0, (int)stat.initialValue); break;
+            case 76: wsm.meleeRange = Mathf.Max(0.1f, stat.initialValue); break;
+            case 77: wsm.meleeArcAngle = Mathf.Clamp(stat.initialValue, 1f, 360f); break;
+            case 78: wsm.meleeSlamRadius = Mathf.Max(0.1f, stat.initialValue); break;
+            case 79: wsm.meleeSlamOffset = Mathf.Max(0f, stat.initialValue); break;
+            case 80: wsm.meleeDuration1 = Mathf.Max(0.05f, stat.initialValue); break;
+            case 81: wsm.meleeDuration2 = Mathf.Max(0.05f, stat.initialValue); break;
+            case 82: wsm.meleeDuration3 = Mathf.Max(0.05f, stat.initialValue); break;
+            case 83: wsm.meleeComboWindow = Mathf.Max(0f, stat.initialValue); break;
+            case 84: wsm.meleeHitFraction = Mathf.Clamp01(stat.initialValue); break;
+            case 85: wsm.meleeDamageMultiplier = Mathf.Max(0f, stat.initialValue); break;
+            case 86: wsm.meleeHitFraction1 = stat.initialValue < 0f ? -1f : Mathf.Clamp01(stat.initialValue); break;
+            case 87: wsm.meleeHitFraction2 = stat.initialValue < 0f ? -1f : Mathf.Clamp01(stat.initialValue); break;
+            case 88: wsm.meleeHitFraction3 = stat.initialValue < 0f ? -1f : Mathf.Clamp01(stat.initialValue); break;
+            case 89: wsm.meleeQueueStartFraction = Mathf.Clamp01(stat.initialValue); break;
             case 71: wsm.deathRetentionRate = Mathf.Clamp01(stat.initialValue); break;
         }
     }
