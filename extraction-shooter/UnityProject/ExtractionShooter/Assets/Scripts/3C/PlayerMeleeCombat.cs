@@ -19,6 +19,7 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
     public bool LocksMovement => IsAttacking;
     private TopDownController controller;
     private float elapsed, duration, hitTime, chainUntil;
+    private float lungeRemaining, lungeSpeed;
     private bool hitApplied, queued;
     private int nextStep;
     private readonly HashSet<EnemyHealth> hitTargets = new HashSet<EnemyHealth>();
@@ -28,6 +29,7 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
     public void Cancel()
     {
         IsAttacking = false; queued = false; nextStep = 0; chainUntil = 0f;
+        lungeRemaining = 0f;
     }
 
     // Called by the existing controller after aim resolution, never from a second input loop.
@@ -40,9 +42,12 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
         if (IsAttacking)
         {
             elapsed += deltaTime;
+            // Keep the contact pose in sync with the final physics step of the lunge.
+            bool lunging = lungeRemaining > 0f;
+            if (lunging) elapsed = Mathf.Min(elapsed, hitTime);
             if (pressed && AttackProgress >= (Stats != null ? Stats.MeleeQueueStartFraction : 0.65f)) queued = true;
-            if (!hitApplied && elapsed >= hitTime) { hitApplied = true; ResolveHit(); }
-            if (elapsed < duration) return;
+            if (!hitApplied && !lunging && elapsed >= hitTime) { hitApplied = true; ResolveHit(); }
+            if (elapsed < duration || lunging) return;
             IsAttacking = false;
             nextStep = (ComboStep + 1) % 3;
             chainUntil = Time.time + (Stats != null ? Stats.meleeComboWindow : 0.3f);
@@ -64,8 +69,28 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
         AttackDirection = direction.sqrMagnitude > 0.001f ? direction.normalized : transform.forward;
         duration = Stats != null ? Stats.MeleeDuration(ComboStep) : 0.4f;
         hitTime = duration * (Stats != null ? Stats.MeleeHitFraction(ComboStep) : 0.45f);
+        lungeRemaining = Stats != null ? Stats.MeleeLungeDistance(ComboStep) : 0f;
+        lungeSpeed = lungeRemaining / Mathf.Max(hitTime, Time.fixedDeltaTime);
         elapsed = 0f; hitApplied = false; IsAttacking = true; hitTargets.Clear();
         return true;
+    }
+
+    public void AdvanceLunge(Rigidbody body, float deltaTime)
+    {
+        if (lungeRemaining <= 0f || !controller.CanUseCombatActions) return;
+
+        float distance = Mathf.Min(lungeRemaining, lungeSpeed * deltaTime);
+        if (body.SweepTest(AttackDirection, out var hit, distance, QueryTriggerInteraction.Ignore))
+        {
+            distance = Mathf.Max(0f, hit.distance - Physics.defaultContactOffset);
+            lungeRemaining = 0f;
+        }
+        else
+        {
+            lungeRemaining -= distance;
+        }
+
+        if (distance > 0f) body.MovePosition(body.position + AttackDirection * distance);
     }
 
     public static bool InSector(Vector3 delta, Vector3 forward, float radius, float angle)

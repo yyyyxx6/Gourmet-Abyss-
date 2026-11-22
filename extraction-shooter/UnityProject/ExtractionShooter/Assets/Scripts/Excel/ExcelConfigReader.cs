@@ -525,6 +525,9 @@ public class ExcelConfigReader : PersistentMonoSingleton<ExcelConfigReader>
             case 87: wsm.meleeHitFraction2 = stat.initialValue < 0f ? -1f : Mathf.Clamp01(stat.initialValue); break;
             case 88: wsm.meleeHitFraction3 = stat.initialValue < 0f ? -1f : Mathf.Clamp01(stat.initialValue); break;
             case 89: wsm.meleeQueueStartFraction = Mathf.Clamp01(stat.initialValue); break;
+            case 90: wsm.meleeLungeDistance1 = Mathf.Max(0f, stat.initialValue); break;
+            case 91: wsm.meleeLungeDistance2 = Mathf.Max(0f, stat.initialValue); break;
+            case 92: wsm.meleeLungeDistance3 = Mathf.Max(0f, stat.initialValue); break;
             case 71: wsm.deathRetentionRate = Mathf.Clamp01(stat.initialValue); break;
         }
     }

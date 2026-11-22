@@ -71,6 +71,7 @@ public class WeaponStatsManager : PersistentMonoSingleton<WeaponStatsManager>
     [Tooltip("动作达到此进度后接受下一段的预输入；1表示只在段后续击窗口输入。")]
     [Range(0f, 1f)] public float meleeQueueStartFraction = 0.65f;
     [Min(0f)] public float meleeDamageMultiplier = 1f;
+    [Min(0f)] public float meleeLungeDistance1, meleeLungeDistance2, meleeLungeDistance3;
     public float MeleeDamage(int step) => Mathf.Max(0f, step == 0 ? meleeDamage1 : step == 1 ? meleeDamage2 : meleeDamage3);
     public float MeleeDuration(int step) => Mathf.Max(0.05f, step == 0 ? meleeDuration1 : step == 1 ? meleeDuration2 : meleeDuration3);
     public float MeleeHitFraction(int step)
@@ -79,6 +80,11 @@ public class WeaponStatsManager : PersistentMonoSingleton<WeaponStatsManager>
         return Mathf.Clamp01(perStep < 0f ? meleeHitFraction : perStep);
     }
     public float MeleeQueueStartFraction => Mathf.Clamp01(meleeQueueStartFraction);
+    public float MeleeLungeDistance(int step)
+    {
+        float distance = step == 0 ? meleeLungeDistance1 : step == 1 ? meleeLungeDistance2 : meleeLungeDistance3;
+        return distance > 0f && !float.IsInfinity(distance) ? distance : 0f;
+    }
     [Header("宠物状态（进入战斗时由 PetManager 读取）")]
     public List<PetStateEntry> petStateList = new List<PetStateEntry>();
 

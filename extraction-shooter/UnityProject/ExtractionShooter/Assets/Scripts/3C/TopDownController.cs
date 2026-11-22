@@ -736,7 +736,11 @@ public class TopDownController : MonoBehaviour
     {
         if (isDead || IsSettlementBlockingInput()) return;
         if (CombatHitPause.IsPaused(gameObject)) return;
-        if (meleeCombat != null && meleeCombat.LocksMovement) return;
+        if (meleeCombat != null && meleeCombat.LocksMovement)
+        {
+            meleeCombat.AdvanceLunge(rb, Time.fixedDeltaTime);
+            return;
+        }
         // 物理移动和旋转建议在 FixedUpdate 中进行
         Move();
         Turn();
