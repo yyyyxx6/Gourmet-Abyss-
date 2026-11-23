@@ -188,6 +188,21 @@ public class GameValManager : PersistentMonoSingleton<GameValManager>
             return false;
         return true;
     }
+
+    /// <summary>Credit a prevalidated amount without truncation. Event failures cannot roll back committed money.</summary>
+    public bool TryAddResourceExact(ResourceType type, int amount)
+    {
+        if (amount <= 0) return false;
+        ResourceItem item = resources.Find(resource => resource.type == type);
+        if (item == null || item.count < 0 || (long)item.count + amount > item.maxCapacity) return false;
+        int before = item.count;
+        item.count += amount;
+        try { OnResourceAdded?.Invoke(type, amount, item.count); }
+        catch (Exception error) { Debug.LogException(error, this); }
+        try { OnResourceChanged?.Invoke(type, before, item.count); }
+        catch (Exception error) { Debug.LogException(error, this); }
+        return true;
+    }
     
     /// <summary>
     /// 尝试消耗资源

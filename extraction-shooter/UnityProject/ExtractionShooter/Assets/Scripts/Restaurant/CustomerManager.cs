@@ -44,11 +44,10 @@ public class CustomerManager : MonoSingleton<CustomerManager>
     [Header("座位与金币")]
     [Tooltip("顾客就餐完成后在座位旁生成的可点击金币预制体（需挂 RestaurantCoinPickup）")]
     public GameObject restaurantCoinPrefab;
-    [Tooltip("同一落点多次掉币时，沿该轴方向错开（默认 X 轴）")]
-    [SerializeField] private Vector3 coinDropSpreadAxis = Vector3.right;
-    [SerializeField] private float coinDropSpacing = 0.42f;
-    [Tooltip("判定为「同一落点」的垂直于排开轴的最大距离")]
+    [Tooltip("同一外带落点的合并距离；堂食按座位分别记账")]
     [SerializeField] private float coinDropRowMatchDistance = 0.35f;
+    [SerializeField, Min(2)] private int mediumCoinPaymentCount = 2;
+    [SerializeField, Min(3)] private int largeCoinPaymentCount = 3;
     [Tooltip("碟子飞向顾客时的临时精灵预制体（可选）")]
     public GameObject dishFlyToCustomerPrefab;
     public float dishFlyToCustomerDuration = 0.35f;
@@ -955,14 +954,28 @@ public class CustomerManager : MonoSingleton<CustomerManager>
         if (seat == null || goldAmount <= 0)
             return;
 
-        SpawnCoinPickupAtWorldPosition(seat.GetCoinSpawnWorldPosition(), goldAmount);
+        RecordCoinPayment(seat.transform, seat.GetCoinSpawnWorldPosition(), goldAmount);
     }
 
     /// <summary>在指定世界坐标生成可点击金币（外卖等候点等）。</summary>
     public void SpawnCoinPickupAtWorldPosition(Vector3 worldPos, int goldAmount)
     {
+        RecordCoinPayment(null, worldPos, goldAmount);
+    }
+
+    private void RecordCoinPayment(Transform anchor, Vector3 worldPos, int goldAmount)
+    {
         if (goldAmount <= 0)
             return;
+
+        foreach (var existing in GetComponentsInChildren<RestaurantCoinPickup>(false))
+            if (existing.MatchesPaymentOrigin(anchor, worldPos, Mathf.Max(.01f, coinDropRowMatchDistance)) &&
+                existing.TryAddPayment(goldAmount))
+            {
+                existing.transform.position = worldPos;
+                existing.SetPaymentOrigin(anchor, worldPos);
+                return;
+            }
 
         if (restaurantCoinPrefab == null)
         {
@@ -970,49 +983,13 @@ public class CustomerManager : MonoSingleton<CustomerManager>
             return;
         }
 
-        Vector3 spawnPos = AllocateCoinDropPosition(worldPos);
-        GameObject coinGo = Instantiate(restaurantCoinPrefab, spawnPos, Quaternion.identity, transform);
+        GameObject coinGo = Instantiate(restaurantCoinPrefab, worldPos, Quaternion.identity, transform);
         RestaurantCoinPickup pickup = coinGo.GetComponent<RestaurantCoinPickup>();
         if (pickup == null)
             pickup = coinGo.AddComponent<RestaurantCoinPickup>();
         pickup.Initialize(goldAmount);
-    }
-
-    /// <summary>同一落点附近已有金币时，沿排开轴取下一个空槽，避免叠在一起难点。</summary>
-    private Vector3 AllocateCoinDropPosition(Vector3 basePos)
-    {
-        Vector3 axis = coinDropSpreadAxis.sqrMagnitude > 0.0001f
-            ? coinDropSpreadAxis.normalized
-            : Vector3.right;
-        float spacing = Mathf.Max(0.15f, coinDropSpacing);
-        float rowMatch = Mathf.Max(0.1f, coinDropRowMatchDistance);
-
-        var usedSlots = new HashSet<int>();
-        RestaurantCoinPickup[] coins = GetComponentsInChildren<RestaurantCoinPickup>(false);
-        for (int i = 0; i < coins.Length; i++)
-        {
-            RestaurantCoinPickup coin = coins[i];
-            if (coin == null) continue;
-
-            Vector3 delta = coin.transform.position - basePos;
-            float along = Vector3.Dot(delta, axis);
-            if (along < -spacing * 0.25f)
-                continue;
-
-            Vector3 perpendicular = delta - axis * along;
-            if (perpendicular.magnitude > rowMatch)
-                continue;
-
-            int slot = Mathf.RoundToInt(along / spacing);
-            if (slot >= 0)
-                usedSlots.Add(slot);
-        }
-
-        int nextSlot = 0;
-        while (usedSlots.Contains(nextSlot))
-            nextSlot++;
-
-        return basePos + axis * (nextSlot * spacing);
+        pickup.SetPaymentOrigin(anchor, worldPos);
+        pickup.ConfigureTiers(mediumCoinPaymentCount, largeCoinPaymentCount);
     }
 
     /// <summary>菜肴从碟子飞向顾客就坐位置。</summary>

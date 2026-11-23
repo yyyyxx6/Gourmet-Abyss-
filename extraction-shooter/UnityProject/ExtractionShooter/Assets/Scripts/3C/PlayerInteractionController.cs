@@ -39,6 +39,7 @@ public class PlayerInteractionController : MonoBehaviour
     private Coroutine popupCoroutine;
     private bool isCanvasActive = false;
     private readonly HashSet<Collider> activeBuildingColliders = new HashSet<Collider>(); // 当前仍在触发中的建筑Collider
+    private readonly RestaurantCoinSweep coinSweep = new RestaurantCoinSweep();
     private bool isHolding = false; // 是否正在长按
     private float currentProgress = 0f; // 当前进度
 
@@ -95,6 +96,7 @@ public class PlayerInteractionController : MonoBehaviour
 
     void OnDisable()
     {
+        coinSweep.Reset();
         isCanvasActive = false;
         isHolding = false;
         currentProgress = 0f;
@@ -344,7 +346,9 @@ public class PlayerInteractionController : MonoBehaviour
     {
         CleanupInvalidBuildingColliders();
 
-        if (Input.GetMouseButtonDown(0))
+        if (Input.GetMouseButtonDown(0)) coinSweep.Reset();
+        bool coinHandled = coinSweep.ProcessPointer(Input.mousePosition, Input.GetMouseButton(0), Camera.main);
+        if (Input.GetMouseButtonDown(0) && !coinHandled)
         {
             if (blockNpcClickWhenPointerOverUI && FacilityUnlockClickTarget.IsScreenPositionBlockedByUI(Input.mousePosition))
             {
@@ -366,14 +370,6 @@ public class PlayerInteractionController : MonoBehaviour
             foreach (var hit in hits)
             {
                 if (hit.collider == null) continue;
-
-                RestaurantCoinPickup coin = hit.collider.GetComponent<RestaurantCoinPickup>();
-                if (coin == null) coin = hit.collider.GetComponentInParent<RestaurantCoinPickup>();
-                if (coin != null)
-                {
-                    coin.OnClicked();
-                    break;
-                }
 
                 CustomerNPC npc = hit.collider.GetComponent<CustomerNPC>();
                 if (npc == null) npc = hit.collider.GetComponentInParent<CustomerNPC>();

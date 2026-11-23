@@ -180,7 +180,9 @@ public class HomeUIManager : MonoBehaviour
 
     private void ApplyMoneyTexts()
     {
-        string s = Mathf.RoundToInt(_moneyDisplayFloat).ToString();
+        // The animated float can round int.MaxValue up; the settled display must keep the exact bank integer.
+        string s = !_moneyScrolling ? _moneyTarget.ToString() :
+            ((int)System.Math.Min(int.MaxValue, System.Math.Max(0d, System.Math.Round(_moneyDisplayFloat)))).ToString();
         if (textMoneyVal != null) textMoneyVal.text = s;
         if (STextMoneyVal != null) STextMoneyVal.text = s;
     }
