@@ -286,22 +286,34 @@ public class GameValManager : PersistentMonoSingleton<GameValManager>
     /// </summary>
     public bool TryConsumeResources(Dictionary<ResourceType, int> resourcesToConsume)
     {
-        // 先检查所有资源是否足够
-        foreach (var kvp in resourcesToConsume)
+        if (resourcesToConsume == null)
+            return false;
+
+        var debits = new List<(ResourceItem Item, int Amount, int Before)>(resourcesToConsume.Count);
+        foreach (var cost in resourcesToConsume)
         {
-            if (GetResourceCount(kvp.Key) < kvp.Value)
-            {
-                if (debugMode) Debug.Log($"[资源管理器] 批量消耗失败: {kvp.Key} 不足");
+            if (cost.Value < 0)
                 return false;
-            }
+            if (cost.Value == 0)
+                continue;
+            ResourceItem item = resources.Find(resource => resource.type == cost.Key);
+            if (item == null || item.count < cost.Value)
+                return false;
+            debits.Add((item, cost.Value, item.count));
         }
-        
-        // 如果都足够，再执行消耗
-        foreach (var kvp in resourcesToConsume)
+
+        // Commit every cost before notifying listeners. A listener may start another purchase.
+        foreach (var debit in debits)
+            debit.Item.count -= debit.Amount;
+
+        foreach (var debit in debits)
         {
-            TryConsumeResource(kvp.Key, kvp.Value);
+            try { OnResourceConsumed?.Invoke(debit.Item.type, debit.Amount, debit.Item.count); }
+            catch (Exception error) { Debug.LogException(error, this); }
+            try { OnResourceChanged?.Invoke(debit.Item.type, debit.Before, debit.Item.count); }
+            catch (Exception error) { Debug.LogException(error, this); }
         }
-        
+
         return true;
     }
     
@@ -339,7 +351,7 @@ public class GameValManager : PersistentMonoSingleton<GameValManager>
     {
         if (goldCost <= 0)
             return true;
-        return TryConsumeResource(ResourceType.Money, goldCost);
+        return TryConsumeResources(new Dictionary<ResourceType, int> { { ResourceType.Money, goldCost } });
     }
     
     #endregion

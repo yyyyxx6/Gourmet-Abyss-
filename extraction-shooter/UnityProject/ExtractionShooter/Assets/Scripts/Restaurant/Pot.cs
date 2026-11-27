@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using DG.Tweening;
-using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -19,8 +18,8 @@ public class Pot : MonoBehaviour
 
     public bool IsFacilityUnlocked => _facilityUnlock == null || _facilityUnlock.IsUnlocked;
 
-    // 新增字段以追踪当前厨师
     private CustomerNPC assignedCook;
+    private int cookingPortions = 1;
     public potType potType;
     public potState potState;
     public PotLidState lidState = PotLidState.Open; // 锅盖状态
@@ -146,12 +145,15 @@ public class Pot : MonoBehaviour
 
     private void OnDestroy()
     {
+        ReleaseAssignedCook();
         _attentionPulseSequence?.Kill();
         _cookDonePulseSequence?.Kill();
     }
 
     private void OnDisable()
     {
+        // Deactivating the object stops the cooking coroutine.
+        if (!gameObject.activeInHierarchy) ReleaseAssignedCook();
         foreach (var visual in servingVisuals)
             if (visual != null) Destroy(visual);
         servingVisuals.Clear();
@@ -234,18 +236,18 @@ public class Pot : MonoBehaviour
             return false;
         }
 
-        // 从CookManager找厨师
-        assignedCook = null;
-        if (CookManager.cookManager != null)
-            assignedCook = CookManager.cookManager.GetAvailableCook();
-
         // 设置锅状态和菜谱
         potState = potState.Used;
         CookingProgress = 0f;
         currentRecipe = CloneRecipe(recipe);
-        if (assignedCook)
+        cookingPortions = 1;
+        var cooks = CookManager.Instance;
+        var cook = cooks != null ? cooks.GetAvailableCook() : null;
+        if (cook != null && cook.TryAssistCooking(this))
         {
-            currentRecipe = CookManager.cookManager.ApplyCookBuff(currentRecipe, assignedCook);
+            assignedCook = cook;
+            currentRecipe = cooks.ApplyCookBuff(currentRecipe, cook);
+            cookingPortions = CookManager.GetPortionCount(cook.data);
         }
 
         if (WeaponStatsManager.Instance != null)
@@ -254,17 +256,6 @@ public class Pot : MonoBehaviour
             currentRecipe.baseDishPrice *= Mathf.Max(0.01f, WeaponStatsManager.Instance.sellPriceMultiplier);
         }
 
-
-        // 若有厨师 → 交给厨师执行Buff与动画
-        if (assignedCook != null)
-        {
-            Debug.Log($"由厨师 {assignedCook.name} 帮助烹饪。");
-            assignedCook.StartCoroutine(assignedCook.HelpPotCooking(this));
-        }
-        else
-        {
-            Debug.Log("没有空闲厨师，正常烹饪。");
-        }
 
         // 启动锅自身流程
         cookingCoroutine = StartCoroutine(CookingProcess(currentRecipe));
@@ -339,8 +330,6 @@ public class Pot : MonoBehaviour
             assignedCook.ShowCustomBubble($"{currentRecipe.dishName}完成啦！", 2f);
         }
 
-        CustomerNPC cookRef = assignedCook;
-
         if (lidAnimationCoroutine != null)
             StopCoroutine(lidAnimationCoroutine);
         lidAnimationCoroutine = StartCoroutine(PlayLidAnimation(false));
@@ -351,11 +340,7 @@ public class Pot : MonoBehaviour
         PlayCookFinishedPulse();
 
         cookingCoroutine = null;
-        assignedCook = null;
-
-        int portions = 1;
-        if (cookRef != null && cookRef.data != null)
-            portions = math.max(1, (int)cookRef.data.outputIncreaseRate);
+        ReleaseAssignedCook();
 
         if (!autoTransferToPlate || currentRecipe == null)
         {
@@ -363,7 +348,14 @@ public class Pot : MonoBehaviour
             return;
         }
 
-        ServeCookingComplete(portions);
+        ServeCookingComplete(cookingPortions);
+    }
+
+    private void ReleaseAssignedCook()
+    {
+        var cook = assignedCook;
+        assignedCook = null;
+        if (cook != null) cook.FinishCookingAssignment(this);
     }
 
     /// <summary>全部装碟完毕或取消烹饪：销毁锅内食材实例并释放锅（通知烹饪队列）。</summary>
@@ -677,7 +669,7 @@ public class Pot : MonoBehaviour
 
         potState = potState.unUsed;
         currentRecipe = null;
-        assignedCook = null;
+        ReleaseAssignedCook();
         CookingProgress = 0f;
         Debug.Log($"取消烹饪，锅 {potType} 已空闲");
         RestaurantPanel.instance?.NotifyCookingPotFreed();

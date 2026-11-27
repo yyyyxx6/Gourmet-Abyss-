@@ -54,18 +54,18 @@ public class ScenePoint
     public Transform pointTransform;
 }
 
-public enum CookState
-{
-    Idle,       // 闲逛（在 Left / Right 间来回移动）
-    Cooking,    // 正在烹饪（跳动）
-    Returning   // 烹饪结束，回到巡逻状态
-}
-
 public class CustomerNPC : MonoBehaviour
 {
     public bool isCookingNow = false;
-    private CookState cookState = CookState.Idle;
-    private Coroutine cookRoutineCoroutine;
+    private Coroutine cookingAssistCoroutine;
+    private CookManager registeredCookManager;
+    private float cookJumpOffset;
+
+    public Pot AssignedPot { get; private set; }
+    public bool IsOnDuty { get; private set; } = true;
+    public bool IsAwaitingDismissal { get; private set; }
+    public bool CanAssistCooking => isActiveAndEnabled && data != null && data.isCook &&
+        IsOnDuty && !IsAwaitingDismissal && AssignedPot == null;
     public bool hasChattedWithOtherCustomer = false; // 是否已和其他顾客交谈过
     public Text affectionLevelText; // 显示好感度等级（非 TMP）
     public Image affectionProgressImage; // 环形进度条（使用 FillAmount）
@@ -1158,6 +1158,11 @@ public class CustomerNPC : MonoBehaviour
 
     void OnDestroy()
     {
+        if (registeredCookManager != null)
+        {
+            if (data != null) data.isCook = false;
+            registeredCookManager.UnregisterCook(this);
+        }
         ClearCarriedDishVisual();
         ReleaseCurrentSeat();
         manager?.RemoveCustomer(this);
@@ -1376,22 +1381,22 @@ public class CustomerNPC : MonoBehaviour
         if (data.isCook) return false;
 
         // 受最大厨师数量限制
-        if (CookUIManager.instance != null && !CookUIManager.instance.CanRecruitMore())
-            return false;
-
-        return true;
+        var cooks = CookManager.Instance;
+        return cooks != null && cooks.CanRecruitMore();
     }
 
     // 由外部或NPC自身调用：尝试转职为厨师
     public void TryConvertToCook()
     {
-        if (!CanBeRecruitedAsCook()) return;
         ConvertToCook();
     }
 
     // 立即转职为厨师
     public void ConvertToCook()
     {
+        if (!CanBeRecruitedAsCook()) return;
+        registeredCookManager = CookManager.Instance;
+
         // 中断原有顾客行为
         StopAllCoroutines();
         restaurantAmbienceRoutine = null;
@@ -1420,61 +1425,22 @@ public class CustomerNPC : MonoBehaviour
 
         // 状态转为厨师
         data.isCook = true;
-        cookState = CookState.Idle;
+        IsOnDuty = true;
         SetExpression(CustomerExpression.Serious);
 
         // 厨师状态下，确保 NPC 子物体 SpriteRenderer 的显示层级正确
         SetCookChildSpriteSortingOrder0();
 
         // 刚被雇佣时，立即瞬移到 Left / Right 其中一个点
-        Vector3 initialCookTargetPos = transform.position;
-        if (CookManager.cookManager != null)
-        {
-            Transform left = CookManager.cookManager.kitchenLeftPoint;
-            Transform right = CookManager.cookManager.kitchenRightPoint;
-
-            Transform startPoint = null;
-            if (left != null && right != null)
-            {
-                startPoint = Random.value > 0.5f ? left : right;
-            }
-            else if (left != null)
-            {
-                startPoint = left;
-            }
-            else if (right != null)
-            {
-                startPoint = right;
-            }
-
-            if (startPoint != null)
-            {
-                Vector3 dest = startPoint.position;
-                transform.position = new Vector3(dest.x, dest.y, dest.z);
-                initialCookTargetPos = transform.position;
-
-                // 面向巡逻方向（朝向另一个点，如果存在）
-                Transform otherPoint = (startPoint == left) ? right : left;
-                if (otherPoint != null)
-                {
-                    Vector3 dir = (otherPoint.position - transform.position);
-                    dir.y = 0;
-                    if (dir.sqrMagnitude > 0.001f)
-                    {
-                        FaceByDirection(dir);
-                    }
-                }
-            }
-        }
-
-        if (!CookManager.cookManager.curCookList.Contains(this))
-            CookManager.cookManager.curCookList.Add(this);
-
-        CookUIManager.instance?.OnChefRecruited(this);
+        bool startOnLeft = Random.value > 0.5f;
+        transform.position = registeredCookManager.GetKitchenPosition(startOnLeft, transform.position);
+        Vector3 otherPoint = registeredCookManager.GetKitchenPosition(!startOnLeft, transform.position);
+        FaceByDirection(otherPoint - transform.position);
+        registeredCookManager.RegisterCook(this);
 
         ShowCustomBubble(GetChatText(data?.RecruitCookWords, "我愿意帮忙做菜！"), 2f);
 
-        cookRoutineCoroutine = StartCoroutine(CookRoutine(initialCookTargetPos));
+        StartCoroutine(CookRoutine(transform.position));
     }
 
     private void SetCookChildSpriteSortingOrder0()
@@ -1490,8 +1456,6 @@ public class CustomerNPC : MonoBehaviour
     // 厨师工作主循环：在Left与Right之间巡逻，当被要求做菜时去锅旁上下跳动
     private IEnumerator CookRoutine(Vector3 initialTargetPos)
     {
-        Transform left = CookManager.cookManager.kitchenLeftPoint;
-        Transform right = CookManager.cookManager.kitchenRightPoint;
         // 当前巡逻目标（在 Left / Right 之间的随机点）
         Vector3 currentTargetPos = initialTargetPos;
         // 厨师移动速度稍慢一点，显得更从容
@@ -1500,11 +1464,11 @@ public class CustomerNPC : MonoBehaviour
         float idleCooldown = 0f;
         bool isFirstTick = true; // 首帧到达目标时不立刻随机，避免“刚瞬移就又慢慢走”
 
-        while (data.isCook)
+        while (data.isCook && registeredCookManager != null)
         {
 
             // 🔸 如果在烹饪状态中，则暂停闲逛
-            if (cookState == CookState.Cooking)
+            if (AssignedPot != null)
             {
                 yield return null;
                 continue;
@@ -1534,7 +1498,9 @@ public class CustomerNPC : MonoBehaviour
             // 🔸 如果到达当前随机目标点，则重新随机一个目标点（仍在 Left/Right 之间）
             if (!isFirstTick && Vector3.Distance(transform.position, dest) < 0.15f)
             {
-                currentTargetPos = GetRandomPointBetween(left, right);
+                Vector3 left = registeredCookManager.GetKitchenPosition(true, transform.position);
+                Vector3 right = registeredCookManager.GetKitchenPosition(false, transform.position);
+                currentTargetPos = Vector3.Lerp(left, right, Random.value);
             }
 
             isFirstTick = false;
@@ -1565,6 +1531,7 @@ public class CustomerNPC : MonoBehaviour
         int lookTimes = Random.Range(1, 3);
         for (int i = 0; i < lookTimes; i++)
         {
+            if (AssignedPot != null) yield break;
             // 2D：只允许左右张望
             FaceByX(Random.value > 0.5f ? 1f : -1f);
             elapsed += 0.25f;
@@ -1585,113 +1552,83 @@ public class CustomerNPC : MonoBehaviour
         }
     }
 
-    // 在厨房左右点之间随机取一个点（线段内插）
-    private Vector3 GetRandomPointBetween(Transform left, Transform right)
+    public void SetCookOnDuty(bool onDuty)
     {
-        if (left == null && right == null)
-            return transform.position;
-
-        if (left == null) return right.position;
-        if (right == null) return left.position;
-
-        float t = Random.Range(0f, 1f);
-        Vector3 p = Vector3.Lerp(left.position, right.position, t);
-        return p;
+        if (data != null && data.isCook && !IsAwaitingDismissal)
+            IsOnDuty = onDuty;
     }
 
-
-
-    // 解雇厨师（从CookManager移除）
     public void FireCook()
     {
-        StopAllCoroutines();
-        if (CookManager.cookManager != null)
+        if (data == null || !data.isCook || IsAwaitingDismissal) return;
+        if (AssignedPot != null)
         {
-            CookManager.cookManager.curCookList.Remove(this);
+            IsAwaitingDismissal = true;
+            return;
         }
+        DismissCook();
+    }
 
-        CookUIManager.instance?.OnChefFired(this);
-
+    private void DismissCook()
+    {
+        StopAllCoroutines();
         data.isCook = false;
-        // 解雇后直接销毁 NPC，避免还走“闲逛/离开”逻辑造成视觉错觉
+        if (registeredCookManager != null)
+            registeredCookManager.UnregisterCook(this);
+        registeredCookManager = null;
         Destroy(gameObject);
     }
 
-    // 被锅调用的协同函数：锅请求厨师帮忙烹饪
-    public IEnumerator HelpPotCooking(Pot pot)
+    public bool TryAssistCooking(Pot pot)
     {
-        if (!data.isCook || pot == null || isCookingNow)
-            yield break;
-
-        // 标记为工作中
+        if (!CanAssistCooking || pot == null) return false;
+        AssignedPot = pot;
         isCookingNow = true;
-        cookState = CookState.Cooking;
+        cookingAssistCoroutine = StartCoroutine(AnimateCookingAssignment(pot));
+        return true;
+    }
 
+    public void FinishCookingAssignment(Pot pot)
+    {
+        if (!ReferenceEquals(AssignedPot, pot)) return;
+        AssignedPot = null;
+        if (cookingAssistCoroutine != null)
+            StopCoroutine(cookingAssistCoroutine);
+        cookingAssistCoroutine = null;
+        transform.position -= Vector3.up * cookJumpOffset;
+        cookJumpOffset = 0f;
+        isCookingNow = false;
+        if (IsAwaitingDismissal && data != null)
+            DismissCook();
+    }
+
+    private IEnumerator AnimateCookingAssignment(Pot pot)
+    {
         ShowCustomBubble($"帮忙煮 {pot.currentRecipe?.dishName ?? "菜"}！", 2f);
         SetExpression(CustomerExpression.Serious);
 
-        // 移动到锅前：只对齐 X 轴，Y、Z 保持 NPC 当前位置不变，且始终面朝锅的方向（不倒着走）
         float cookMoveSpeed = GetFinalMoveSpeed() * 0.7f;
-        float targetX = pot.transform.position.x;
-        Vector3 workPos = new Vector3(targetX, transform.position.y, transform.position.z);
-        while (Mathf.Abs(transform.position.x - targetX) > 0.05f)
+        Vector3 workPos = registeredCookManager != null
+            ? registeredCookManager.GetWorkPosition(pot, transform.position)
+            : new Vector3(pot.transform.position.x, transform.position.y, transform.position.z);
+        while (pot != null && Vector3.Distance(transform.position, workPos) > 0.05f)
         {
-            float newX = Mathf.MoveTowards(transform.position.x, targetX, cookMoveSpeed * Time.deltaTime);
-            transform.position = new Vector3(newX, transform.position.y, transform.position.z);
+            transform.position = Vector3.MoveTowards(transform.position, workPos, cookMoveSpeed * Time.deltaTime);
             FaceToward(pot.transform.position);
             yield return null;
         }
+        if (pot == null) yield break;
         transform.position = workPos;
-
         FaceToward(pot.transform.position);
 
-        // 做菜时上下跳动，并期间随机说几句话
-        float jumpHeight = 0.6f;
-        float cookDuration = pot.currentRecipe != null ? pot.currentRecipe.cookTime * 0.5f : 3f;
         float elapsed = 0f;
-        float nextBubbleTime = Random.Range(0.8f, 1.5f);
-        string[] cookingWords = { "火候刚好~", "马上就好！", "再翻炒两下…", "香味出来了！", "注意别糊了。" };
-        while (elapsed < cookDuration)
+        while (pot != null)
         {
-            float yOffset = Mathf.Sin((elapsed % 0.4f) / 0.4f * Mathf.PI) * jumpHeight;
-            transform.position = new Vector3(workPos.x, workPos.y + yOffset, workPos.z);
-            if (elapsed >= nextBubbleTime)
-            {
-                ShowCustomBubble(GetRandomThought(cookingWords), 1.2f);
-                nextBubbleTime = elapsed + Random.Range(1f, 2f);
-            }
+            cookJumpOffset = Mathf.Sin((elapsed % 0.4f) / 0.4f * Mathf.PI) * 0.6f;
+            transform.position = workPos + Vector3.up * cookJumpOffset;
             elapsed += Time.deltaTime;
             yield return null;
         }
-        transform.position = workPos;
-
-        ShowCustomBubble(GetChatText(data?.CookBoostWords, "加速烹饪！"), 1.5f);
-        SetExpression(CustomerExpression.Mischievous);
-
-        // 返回闲逛区：移动时面朝目的地，而不是继续朝锅
-        Transform left = CookManager.cookManager.kitchenLeftPoint;
-        Transform right = CookManager.cookManager.kitchenRightPoint;
-        Vector3 backPos = Random.value > 0.5f ? left.position : right.position;
-        while (Vector3.Distance(transform.position, backPos) > 0.1f)
-        {
-            transform.position = Vector3.MoveTowards(transform.position, backPos, cookMoveSpeed * Time.deltaTime);
-            FaceToward(backPos);
-            yield return null;
-        }
-
-        cookState = CookState.Idle;
-        isCookingNow = false;  // ✅ 标记为空闲
-        SetExpression(CustomerExpression.Serious);
-    }
-
-    // 实际Buff逻辑：减少时间、增加产出与价格
-    public void ApplyCookingBuffToPot(Pot pot)
-    {
-        if (pot.currentRecipe == null) return;
-
-        pot.currentRecipe.cookTime *= data.timeReductionRate;
-        pot.currentRecipe.baseDishPrice *= data.priceIncreaseRate;
-        // 若有产出数量概念，可记录在菜对象上
     }
 
     public void SetExpression(CustomerExpression expression)

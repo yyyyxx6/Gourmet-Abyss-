@@ -1,4 +1,5 @@
 using Game.Core;
+using Game.Modules;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,6 +16,22 @@ public class FacilityUnlockPanelUI : MonoSingleton<FacilityUnlockPanelUI>
     [SerializeField] private Button cancelButton;
 
     private FacilityUnlockable _currentTarget;
+    private ModuleLegacyPopup _restaurantPopup;
+
+    public void UseRestaurantPopup(ModuleLegacyPopup popup)
+    {
+        if (_restaurantPopup == popup) return;
+        if (_restaurantPopup != null)
+            _restaurantPopup.Closed -= ClearSelection;
+        Hide();
+
+        _restaurantPopup = popup;
+        if (_restaurantPopup != null && panelRoot != null)
+        {
+            _restaurantPopup.content = panelRoot.GetComponent<RectTransform>();
+            _restaurantPopup.Closed += ClearSelection;
+        }
+    }
 
     protected override void OnAwake()
     {
@@ -29,6 +46,7 @@ public class FacilityUnlockPanelUI : MonoSingleton<FacilityUnlockPanelUI>
     // 基类负责清空 Instance；解绑监听对所有实例都要执行，因此放在 OnDestroy 而非 OnSingletonDestroyed。
     protected override void OnDestroy()
     {
+        UseRestaurantPopup(null);
         base.OnDestroy();
 
         if (unlockButton != null)
@@ -47,11 +65,12 @@ public class FacilityUnlockPanelUI : MonoSingleton<FacilityUnlockPanelUI>
     {
         if (GameValManager.Instance != null)
             GameValManager.Instance.OnResourceChanged.RemoveListener(OnResourceChanged);
+        Hide();
     }
 
     public void Show(FacilityUnlockable target)
     {
-        if (target == null || target.IsUnlocked)
+        if (target == null || !target.isActiveAndEnabled || target.IsUnlocked)
         {
             Hide();
             return;
@@ -61,9 +80,18 @@ public class FacilityUnlockPanelUI : MonoSingleton<FacilityUnlockPanelUI>
         if (panelRoot != null)
             panelRoot.SetActive(true);
         RefreshContent();
+        if (_restaurantPopup != null)
+            _restaurantPopup.Open();
     }
 
     public void Hide()
+    {
+        if (_restaurantPopup != null)
+            _restaurantPopup.Close();
+        ClearSelection();
+    }
+
+    private void ClearSelection()
     {
         _currentTarget = null;
         if (panelRoot != null)
@@ -124,7 +152,7 @@ public class FacilityUnlockPanelUI : MonoSingleton<FacilityUnlockPanelUI>
             return;
         }
 
-        if (_currentTarget.TryUnlockWithGold())
+        if (!_currentTarget.isActiveAndEnabled || _currentTarget.TryUnlockWithGold())
             Hide();
         else
             RefreshContent();

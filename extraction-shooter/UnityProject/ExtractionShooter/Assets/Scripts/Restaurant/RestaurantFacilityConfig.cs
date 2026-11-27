@@ -159,40 +159,28 @@ public class RestaurantFacilityConfig : ScriptableObject
 
     public bool CanAffordCosts(FacilityResourceCost[] costs)
     {
-        if (costs == null || costs.Length == 0 || GameValManager.Instance == null)
-            return true;
-
-        Dictionary<ResourceType, int> required = BuildCostDictionary(costs);
-        return GameValManager.Instance.HasEnoughResources(required);
+        if (!TryBuildCostDictionary(costs, out var required))
+            return false;
+        var resources = GameValManager.Instance;
+        return required.Count == 0 || (resources != null && resources.HasEnoughResources(required));
     }
 
     public bool TryPayCosts(FacilityResourceCost[] costs)
     {
-        if (costs == null || costs.Length == 0)
-            return true;
-
-        if (GameValManager.Instance == null)
+        if (!TryBuildCostDictionary(costs, out var required))
             return false;
-
-        Dictionary<ResourceType, int> required = BuildCostDictionary(costs);
-        if (!GameValManager.Instance.HasEnoughResources(required))
-            return false;
-
-        return GameValManager.Instance.TryConsumeResources(required);
+        var resources = GameValManager.Instance;
+        return required.Count == 0 || (resources != null && resources.TryConsumeResources(required));
     }
 
     public static string FormatCosts(FacilityResourceCost[] costs)
     {
-        if (costs == null || costs.Length == 0)
-            return "免费";
+        if (!TryBuildCostDictionary(costs, out var required))
+            return "费用配置有误";
 
         List<string> parts = new List<string>();
-        for (int i = 0; i < costs.Length; i++)
-        {
-            if (costs[i] == null || costs[i].amount <= 0)
-                continue;
-            parts.Add($"{GetResourceDisplayName(costs[i].resourceType)} x{costs[i].amount}");
-        }
+        foreach (var cost in required)
+            parts.Add($"{GetResourceDisplayName(cost.Key)} x{cost.Value}");
 
         return parts.Count > 0 ? string.Join("，", parts) : "免费";
     }
@@ -431,24 +419,23 @@ public class RestaurantFacilityConfig : ScriptableObject
         };
     }
 
-    private static Dictionary<ResourceType, int> BuildCostDictionary(FacilityResourceCost[] costs)
+    private static bool TryBuildCostDictionary(FacilityResourceCost[] costs, out Dictionary<ResourceType, int> required)
     {
-        Dictionary<ResourceType, int> dict = new Dictionary<ResourceType, int>();
+        required = new Dictionary<ResourceType, int>();
         if (costs == null)
-            return dict;
+            return true;
 
-        for (int i = 0; i < costs.Length; i++)
+        foreach (var cost in costs)
         {
-            if (costs[i] == null || costs[i].amount <= 0)
+            if (cost == null || cost.amount == 0)
                 continue;
-
-            if (dict.ContainsKey(costs[i].resourceType))
-                dict[costs[i].resourceType] += costs[i].amount;
-            else
-                dict[costs[i].resourceType] = costs[i].amount;
+            required.TryGetValue(cost.resourceType, out int amount);
+            if (cost.amount < 0 || cost.amount > int.MaxValue - amount)
+                return false;
+            required[cost.resourceType] = amount + cost.amount;
         }
 
-        return dict;
+        return true;
     }
 
     private static string GetResourceDisplayName(ResourceType type)

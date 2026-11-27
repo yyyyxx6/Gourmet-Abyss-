@@ -16,6 +16,10 @@ public sealed class RestaurantModuleAdapter : MonoBehaviour, IQueueIngredientPre
     private bool wasOpen;
     private RunIngredientDebugUI runtimeDebug;
     private IQueueIngredientPresentation previousFlightPresentation;
+    private ModuleLegacyPopup facilityPopup;
+    private RestaurantFacilityMarkers facilityMarkers;
+    private ModuleLegacyPopup managementPopup;
+    private CookUIManager cookManagement;
 
     private void OnEnable()
     {
@@ -41,15 +45,26 @@ public sealed class RestaurantModuleAdapter : MonoBehaviour, IQueueIngredientPre
         Connect("decoration", Decoration);
         Connect("recipes", Recipes);
         Connect("cooking", OpenRecipes);
+        Connect("management", Management);
         var cookingStatus = pair.hud.GetComponentInChildren<RestaurantCookingStatusUI>(true);
         if (cookingStatus != null) cookingStatus.Bind(restaurant);
+        facilityPopup = gameObject.AddComponent<ModuleLegacyPopup>();
+        facilityMarkers = pair.hud.gameObject.AddComponent<RestaurantFacilityMarkers>();
+        facilityMarkers.Bind(pair);
         if(decorationPopup!=null)decorationPopup.Closed+=OnDecorationClosed;
-        var management = pair.hud.GetAction("management");
-        if (management != null)
+        if (recipesPopup != null && recipesPopup.content != null)
+            cookManagement = recipesPopup.content.GetComponentInChildren<CookUIManager>(true);
+        if (cookManagement != null)
         {
-            var colors=management.colors;colors.disabledColor=colors.normalColor;management.colors=colors;
-            management.interactable = false;
+            managementPopup = gameObject.AddComponent<ModuleLegacyPopup>();
+            managementPopup.content = (RectTransform)cookManagement.transform;
+            managementPopup.referenceSize = new Vector2(1120, 630);
+            managementPopup.Closed += HideManagementContent;
         }
+        var management = pair.hud.GetAction("management");
+        if (management != null) management.interactable = managementPopup != null;
+        if (CookManager.Instance != null)
+            CookManager.Instance.BindRestaurant(cookManagement, pair.world.GetAnchor("cook/0"), pair.world.GetAnchor("cook/1"));
         pair.SetOpen(false);
     }
     private void Connect(string id, UnityAction callback)
@@ -70,6 +85,9 @@ public sealed class RestaurantModuleAdapter : MonoBehaviour, IQueueIngredientPre
         {
             if (!open && recipesPopup != null) recipesPopup.Close();
             if (!open && decorationPopup != null) decorationPopup.Close();
+            if (!open && managementPopup != null) managementPopup.Close();
+            if (FacilityUnlockPanelUI.Instance != null)
+                FacilityUnlockPanelUI.Instance.UseRestaurantPopup(open ? facilityPopup : null);
             pair.SetOpen(open); wasOpen = open;
         }
         if (!open) return;
@@ -94,17 +112,55 @@ public sealed class RestaurantModuleAdapter : MonoBehaviour, IQueueIngredientPre
     private void Decoration()
     {
         if(decorationPopup==null||decoration==null)return;
+        if (managementPopup != null) managementPopup.Close();
+        HideFacilityPopup();
         if(decorationPopup.IsOpen)decorationPopup.Close();
         else {if(recipesPopup!=null)recipesPopup.Close();decoration.ShowPanel();decorationPopup.Open();}
     }
     private void OnDecorationClosed(){if(decoration!=null)decoration.HidePanel();}
-    private void Recipes() { if(decorationPopup!=null)decorationPopup.Close();if (recipesPopup != null) recipesPopup.Toggle(); }
+    private void Recipes()
+    {
+        if (managementPopup != null) managementPopup.Close();
+        HideFacilityPopup();
+        if (decorationPopup != null) decorationPopup.Close();
+        if (recipesPopup != null) recipesPopup.Toggle();
+    }
     private void OpenRecipes()
     {
+        if (managementPopup != null) managementPopup.Close();
+        HideFacilityPopup();
         if (decorationPopup != null) decorationPopup.Close();
         if (restaurant != null) restaurant.RefreshOnOpen();
         if (recipesPopup != null && !recipesPopup.IsOpen) recipesPopup.Open();
     }
+
+    private void Management()
+    {
+        if (managementPopup == null || cookManagement == null || entry == null || !entry.IsEntered) return;
+        if (managementPopup.IsOpen)
+        {
+            managementPopup.Close();
+            return;
+        }
+        if (recipesPopup != null) recipesPopup.Close();
+        if (decorationPopup != null) decorationPopup.Close();
+        HideFacilityPopup();
+        cookManagement.gameObject.SetActive(true);
+        Canvas.ForceUpdateCanvases();
+        managementPopup.Open();
+    }
+
+    private void HideManagementContent()
+    {
+        if (cookManagement != null) cookManagement.gameObject.SetActive(false);
+    }
+
+    private void HideFacilityPopup()
+    {
+        if (facilityPopup != null && facilityPopup.IsOpen && FacilityUnlockPanelUI.Instance != null)
+            FacilityUnlockPanelUI.Instance.Hide();
+    }
+
     private void OnDisable()
     {
         if (restaurant != null && ReferenceEquals(restaurant.QueueIngredientPresentation, this))
@@ -112,14 +168,25 @@ public sealed class RestaurantModuleAdapter : MonoBehaviour, IQueueIngredientPre
         if (pair != null) pair.SetOpen(false);
         if (recipesPopup != null) recipesPopup.Close();
         if (decorationPopup != null) decorationPopup.Close();
+        if (managementPopup != null) managementPopup.Close();
+        if (wasOpen && FacilityUnlockPanelUI.Instance != null)
+            FacilityUnlockPanelUI.Instance.UseRestaurantPopup(null);
         if (entry != null && entry.IsEntered) entry.LeaveRestaurant();
         wasOpen = false;
     }
     private void OnDestroy()
     {
+        if (facilityMarkers != null) Destroy(facilityMarkers);
+        if (facilityPopup != null) Destroy(facilityPopup);
+        if (managementPopup != null)
+        {
+            managementPopup.Closed -= HideManagementContent;
+            Destroy(managementPopup);
+        }
         Disconnect("exit", Exit); Disconnect("decoration", Decoration);
         Disconnect("recipes", Recipes);
         Disconnect("cooking", OpenRecipes);
+        Disconnect("management", Management);
         if(decorationPopup!=null)decorationPopup.Closed-=OnDecorationClosed;
     }
 }

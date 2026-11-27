@@ -3,26 +3,23 @@ using UnityEngine;
 using UnityEngine.UI;
 using System.Collections.Generic;
 
-[DefaultExecutionOrder(-10)] // 在 CookManager 初始化之后不久
+[DefaultExecutionOrder(-10)]
 public class CookUIManager : MonoSingleton<CookUIManager>
 {
-    // 每个场景各一份，后加载的接管——沿用原来的裸赋值语义。
     protected override DuplicatePolicy Duplicate => DuplicatePolicy.OverwriteReference;
 
-    /// <summary>兼容旧调用点的别名，等价于 Instance。</summary>
     public static CookUIManager instance => Instance;
-
-
-    [Header("厨师面板")]
-    public Transform cookListParent; // 厨师条目生成父物体
-
-    public CookUIItem cookItemPrefab; // 单个厨师条目预制体
-
-    [Header("最大雇佣数量")]
+    public Transform cookListParent;
+    public CookUIItem cookItemPrefab;
     [SerializeField] private int maxCookCount = 3;
 
     private readonly List<CookUIItem> spawnedItems = new List<CookUIItem>();
+    private Text emptyMessage;
 
+    private void OnEnable()
+    {
+        RefreshUI();
+    }
 
     public void SetMaxCookCount(int newMax)
     {
@@ -32,68 +29,57 @@ public class CookUIManager : MonoSingleton<CookUIManager>
 
     public bool CanRecruitMore()
     {
-        if (CookManager.cookManager == null) return true;
-
+        if (CookManager.Instance == null) return true;
         int count = 0;
-        for (int i = 0; i < CookManager.cookManager.curCookList.Count; i++)
-        {
-            var npc = CookManager.cookManager.curCookList[i];
+        foreach (var npc in CookManager.Instance.curCookList)
             if (npc != null && npc.data != null && npc.data.isCook) count++;
-        }
-
         return count < maxCookCount;
-    }
-
-    public void OnChefRecruited(CustomerNPC npc)
-    {
-        RefreshUI();
-    }
-
-    public void OnChefFired(CustomerNPC npc)
-    {
-        RefreshUI();
     }
 
     public void RefreshUI()
     {
-        if (cookListParent == null) return;
-
-        // 清理旧条目
-        for (int i = spawnedItems.Count - 1; i >= 0; i--)
+        if (cookListParent == null || cookItemPrefab == null) return;
+        foreach (var item in spawnedItems)
         {
-            var item = spawnedItems[i];
-            if (item != null) Destroy(item.gameObject);
+            if (item == null) continue;
+            item.gameObject.SetActive(false);
+            Destroy(item.gameObject);
         }
         spawnedItems.Clear();
 
-        if (CookManager.cookManager == null || cookItemPrefab == null) return;
-
-        // 生成当前厨师条目
-        for (int i = 0; i < CookManager.cookManager.curCookList.Count; i++)
+        if (CookManager.Instance != null)
         {
-            CustomerNPC npc = CookManager.cookManager.curCookList[i];
-            if (npc == null) continue;
-
-            GameObject go = Instantiate(cookItemPrefab.gameObject, cookListParent);
-            CookUIItem item = go.GetComponent<CookUIItem>();
-            if (item == null)
+            foreach (var npc in CookManager.Instance.curCookList)
             {
-                Debug.LogWarning("CookUIItem prefab 缺少 CookUIItem 脚本组件");
-                continue;
+                if (npc == null || npc.data == null || !npc.data.isCook) continue;
+                var item = Instantiate(cookItemPrefab, cookListParent);
+                item.Initialize(npc);
+                spawnedItems.Add(item);
             }
-
-            item.Initialize(npc, this);
-            spawnedItems.Add(item);
         }
+
+        UpdateEmptyMessage();
     }
 
-    public void FireChef(CustomerNPC npc)
+    private void UpdateEmptyMessage()
     {
-        if (npc == null) return;
-        if (CookManager.cookManager == null) return;
-
-        CookManager.cookManager.FireCook(npc);
-        RefreshUI();
+        if (emptyMessage == null)
+        {
+            var empty = new GameObject("Empty roster", typeof(RectTransform), typeof(Text));
+            empty.transform.SetParent(transform, false);
+            var rect = (RectTransform)empty.transform;
+            rect.anchoredPosition = new Vector2(0f, -14f);
+            rect.sizeDelta = new Vector2(435f, 58f);
+            emptyMessage = empty.GetComponent<Text>();
+            emptyMessage.font = cookItemPrefab.npcNameText != null
+                ? cookItemPrefab.npcNameText.font
+                : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            emptyMessage.fontSize = 15;
+            emptyMessage.alignment = TextAnchor.MiddleCenter;
+            emptyMessage.color = new Color32(93, 61, 41, 255);
+            emptyMessage.text = "还没有厨师\n与好感度达标的顾客交谈，再选择雇佣。";
+            emptyMessage.raycastTarget = false;
+        }
+        emptyMessage.gameObject.SetActive(spawnedItems.Count == 0);
     }
 }
-

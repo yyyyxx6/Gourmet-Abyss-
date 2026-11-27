@@ -16,6 +16,7 @@ public class RestaurantFacilityUpgradeManager : MonoSingleton<RestaurantFacility
     public event Action<RestaurantFacilityUpgradeType, int> OnFacilityLevelChanged;
 
     private readonly Dictionary<RestaurantFacilityUpgradeType, int> _levels = new Dictionary<RestaurantFacilityUpgradeType, int>();
+    private bool _upgrading;
 
     public RestaurantFacilityConfig Config => facilityConfig;
 
@@ -102,7 +103,7 @@ public class RestaurantFacilityUpgradeManager : MonoSingleton<RestaurantFacility
 
     public bool TryUpgrade(RestaurantFacilityUpgradeType type)
     {
-        if (!IsUpgradeSupported(type))
+        if (_upgrading || !IsUpgradeSupported(type))
             return false;
 
         if (IsMaxLevel(type))
@@ -111,22 +112,26 @@ public class RestaurantFacilityUpgradeManager : MonoSingleton<RestaurantFacility
             return false;
         }
 
-        if (facilityConfig == null)
-            return false;
-
-        FacilityResourceCost[] costs = GetUpgradeCosts(type);
-        if (!facilityConfig.TryPayCosts(costs))
+        _upgrading = true;
+        try
         {
-            GlobalMessageUI.Show("资源不足，无法升级", 1.2f);
-            return false;
-        }
+            int newLevel = GetLevel(type) + 1;
+            if (!facilityConfig.TryPayCosts(GetUpgradeCosts(type)))
+            {
+                GlobalMessageUI.Show("资源不足，无法升级", 1.2f);
+                return false;
+            }
 
-        int newLevel = GetLevel(type) + 1;
-        _levels[type] = newLevel;
-        ApplyLevel(type, newLevel);
-        OnFacilityLevelChanged?.Invoke(type, newLevel);
-        GlobalMessageUI.Show($"{GetDisplayName(type)} 升至 Lv.{newLevel}", 1.2f);
-        return true;
+            _levels[type] = newLevel;
+            ApplyLevel(type, newLevel);
+            OnFacilityLevelChanged?.Invoke(type, newLevel);
+            GlobalMessageUI.Show($"{GetDisplayName(type)} 升至 Lv.{newLevel}", 1.2f);
+            return true;
+        }
+        finally
+        {
+            _upgrading = false;
+        }
     }
 
     public void ApplyAllCurrentLevels()

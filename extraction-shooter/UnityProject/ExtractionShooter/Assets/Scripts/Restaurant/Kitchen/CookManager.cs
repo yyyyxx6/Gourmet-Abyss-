@@ -1,5 +1,4 @@
 using Game.Core;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -15,6 +14,67 @@ public class CookManager : MonoSingleton<CookManager>
     public Transform kitchenLeftPoint;
     public Transform kitchenRightPoint;
 
+    private CustomerNPC preferredCook;
+    private CookUIManager managementView;
+    private Transform moduleKitchenLeft;
+    private Transform moduleKitchenRight;
+    private const float StoveFrontOffset = 1.2f;
+
+    public void BindRestaurant(CookUIManager view, Transform left, Transform right)
+    {
+        managementView = view;
+        moduleKitchenLeft = left;
+        moduleKitchenRight = right;
+    }
+
+    public Vector3 GetKitchenPosition(bool left, Vector3 fallback)
+    {
+        var modulePoint = left ? moduleKitchenLeft : moduleKitchenRight;
+        if (modulePoint != null) return modulePoint.position - Vector3.up * StoveFrontOffset;
+        var legacyPoint = left ? kitchenLeftPoint : kitchenRightPoint;
+        return legacyPoint != null ? legacyPoint.position : fallback;
+    }
+
+    public Vector3 GetWorkPosition(Pot pot, Vector3 currentPosition)
+    {
+        if (moduleKitchenLeft != null)
+            return pot.transform.position - Vector3.up * StoveFrontOffset;
+        currentPosition.x = pot.transform.position.x;
+        return currentPosition;
+    }
+
+    public bool CanRecruitMore()
+    {
+        var view = managementView != null ? managementView : CookUIManager.Instance;
+        return view == null || view.CanRecruitMore();
+    }
+
+    public void RegisterCook(CustomerNPC cook)
+    {
+        if (cook == null || curCookList.Contains(cook)) return;
+        curCookList.Add(cook);
+        RefreshManagement();
+    }
+
+    public void UnregisterCook(CustomerNPC cook)
+    {
+        if (ReferenceEquals(preferredCook, cook)) preferredCook = null;
+        if (curCookList.Remove(cook)) RefreshManagement();
+    }
+
+    private void RefreshManagement()
+    {
+        var view = managementView != null ? managementView : CookUIManager.Instance;
+        if (view != null && view.isActiveAndEnabled) view.RefreshUI();
+    }
+
+    public bool IsPreferredCook(CustomerNPC cook) => cook != null && preferredCook == cook;
+
+    public void PreferCook(CustomerNPC cook)
+    {
+        if (cook == null || !cook.IsOnDuty || cook.IsAwaitingDismissal || !curCookList.Contains(cook)) return;
+        preferredCook = cook;
+    }
 
     /// <summary>获取 <see cref="RestaurantPanel.potsList"/> 中第一个空闲锅。</summary>
     public Pot GetAvailableCookingPot()
@@ -55,25 +115,24 @@ public class CookManager : MonoSingleton<CookManager>
         List<CustomerData> list = new List<CustomerData>();
         foreach (var npc in curCookList)
         {
-            list.Add(npc.data);
+            if (npc != null && npc.data != null) list.Add(npc.data);
         }
         return list;
     }
 
-    // 获取一个空闲厨师（你可以之后扩展条件，例如距离锅最近）
+    // A preferred cook only gets priority when they can accept a new job.
     public CustomerNPC GetAvailableCook()
     {
-        foreach (CustomerNPC cook in curCookList)
-        {
-            if (cook == null || cook.data == null) continue;
-
-            if (cook.data.isCook && !cook.isCookingNow)
-            {
-                return cook;  // 找第一个空闲厨师
-            }
-        }
+        if (preferredCook != null && preferredCook.CanAssistCooking)
+            return preferredCook;
+        foreach (var cook in curCookList)
+            if (cook != null && cook.CanAssistCooking) return cook;
         return null;
     }
+
+    public static float GetTimeMultiplier(CustomerData data) => Mathf.Max(.01f, data.timeReductionRate);
+    public static float GetPriceMultiplier(CustomerData data) => Mathf.Max(0f, data.priceIncreaseRate);
+    public static int GetPortionCount(CustomerData data) => Mathf.Max(1, (int)data.outputIncreaseRate);
 
     // 根据厨师添加Buff，返回 Buff 后的菜谱副本
     public DishRecipe ApplyCookBuff(DishRecipe originalRecipe, CustomerNPC cook)
@@ -86,16 +145,14 @@ public class CookManager : MonoSingleton<CookManager>
         modified.dishID = originalRecipe.dishID;
         modified.dishName = originalRecipe.dishName;
         modified.dishIcon = originalRecipe.dishIcon;
-        modified.ingredients = new List<DishIngredient>(originalRecipe.ingredients);
-        modified.acceptablePot = new List<potType>(originalRecipe.acceptablePot);
+        modified.ingredients = new List<DishIngredient>(originalRecipe.ingredients ?? new List<DishIngredient>());
+        modified.acceptablePot = new List<potType>(originalRecipe.acceptablePot ?? new List<potType>());
         modified.category = originalRecipe.category;
         modified.locked = originalRecipe.locked;
         modified.sellTime = originalRecipe.sellTime;
 
-        // ⭐ Buff 应用
-        modified.cookTime = originalRecipe.cookTime * cook.data.timeReductionRate;   // 例如 timeReductionRate = 0.8 表示烹饪时间减少 20%
-        modified.baseDishPrice = originalRecipe.baseDishPrice * cook.data.priceIncreaseRate;
-        // 产出加成：你可以在装盘时让每盘菜数量增加，这里先记个字段
+        modified.cookTime = originalRecipe.cookTime * GetTimeMultiplier(cook.data);
+        modified.baseDishPrice = originalRecipe.baseDishPrice * GetPriceMultiplier(cook.data);
         return modified;
     }
 }

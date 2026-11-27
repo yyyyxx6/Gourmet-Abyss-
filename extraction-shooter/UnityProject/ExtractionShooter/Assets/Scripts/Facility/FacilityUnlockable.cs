@@ -25,6 +25,8 @@ public class FacilityUnlockable : MonoBehaviour
     [SerializeField] private bool unlockedByDefault;
 
     private bool _isUnlocked;
+    private bool _purchasing;
+    private bool _useRestaurantMarker;
 
     public FacilityType Type => facilityType;
     public RestaurantFacilityConfig Config => facilityConfig;
@@ -32,6 +34,12 @@ public class FacilityUnlockable : MonoBehaviour
     public FacilityResourceCost[] UnlockCosts => GetUnlockCosts();
     public string DisplayName => GetResolvedDisplayName();
     public bool IsUnlocked => _isUnlocked;
+
+    public void UseRestaurantMarker(bool enabled)
+    {
+        _useRestaurantMarker = enabled;
+        ApplyClickTargetState();
+    }
 
     public void RefreshVisualState()
     {
@@ -63,7 +71,7 @@ public class FacilityUnlockable : MonoBehaviour
 
     public bool OnUnlockClickTargetClicked()
     {
-        if (_isUnlocked)
+        if (_isUnlocked || !isActiveAndEnabled)
             return false;
 
         if (FacilityUnlockPanelUI.Instance == null)
@@ -98,23 +106,29 @@ public class FacilityUnlockable : MonoBehaviour
         if (_isUnlocked)
             return true;
 
-        if (GameValManager.Instance == null)
+        if (!isActiveAndEnabled || _purchasing || GameValManager.Instance == null)
             return false;
 
-        FacilityResourceCost[] costs = GetUnlockCosts();
-        bool paid = facilityConfig != null
-            ? facilityConfig.TryPayCosts(costs)
-            : GameValManager.Instance.TryPayFacilityUnlock(GetPrimaryUnlockCost());
-
-        if (!paid)
+        _purchasing = true;
+        try
         {
-            GlobalMessageUI.Show("资源不足，无法解锁", 1.2f);
-            return false;
-        }
+            bool paid = facilityConfig != null
+                ? facilityConfig.TryPayCosts(GetUnlockCosts())
+                : GameValManager.Instance.TryPayFacilityUnlock(GetPrimaryUnlockCost());
+            if (!paid)
+            {
+                GlobalMessageUI.Show("资源不足，无法解锁", 1.2f);
+                return false;
+            }
 
-        SetUnlocked(true);
-        GlobalMessageUI.Show($"已解锁 {DisplayName}", 1.2f);
-        return true;
+            SetUnlocked(true);
+            GlobalMessageUI.Show($"已解锁 {DisplayName}", 1.2f);
+            return true;
+        }
+        finally
+        {
+            _purchasing = false;
+        }
     }
 
     public void SetUnlocked(bool unlocked)
@@ -146,13 +160,13 @@ public class FacilityUnlockable : MonoBehaviour
             Debug.LogWarning(
                 $"[FacilityUnlockable] {name} 的 Unlock Click Target 指向了根物体，已改为仅关闭点击组件。请改用单独子物体 UnlockClick。",
                 this);
-            SetClickInteractionEnabled(!_isUnlocked);
+            SetClickInteractionEnabled(!_isUnlocked && !_useRestaurantMarker);
             return;
         }
 
-        unlockClickTarget.SetActive(!_isUnlocked);
-
-        if (!_isUnlocked)
+        bool show = !_isUnlocked && !_useRestaurantMarker;
+        unlockClickTarget.SetActive(show);
+        if (show)
             EnsureClickTargetCollidersEnabled();
     }
 
