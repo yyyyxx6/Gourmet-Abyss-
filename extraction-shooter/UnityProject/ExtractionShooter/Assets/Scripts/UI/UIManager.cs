@@ -21,6 +21,9 @@ public class UIManager : PersistentMonoSingleton<UIManager>
 
     private void Start()
     {
+        var combatHud = Resources.Load<GameObject>("UI/CombatHUD");
+        if (combatHud != null && GetComponentInChildren<CombatHUD>(true) == null)
+            Instantiate(combatHud, transform);
         // 以 PlayerState 为准做一次初始同步（避免直接从战斗场景启动时 UI 状态不对）
         bool battle = PlayerStateManager.instance != null &&
                       PlayerStateManager.instance.currentState == PlayerState.Battle;

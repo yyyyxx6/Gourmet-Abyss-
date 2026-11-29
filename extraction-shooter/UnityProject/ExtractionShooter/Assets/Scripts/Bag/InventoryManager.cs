@@ -347,6 +347,10 @@ public class InventoryManager : MonoSingleton<InventoryManager>
         return usableSlotCount;
     }
 
+    /// <summary>Legacy visual container; hiding its graphics keeps inventory data and callbacks active.</summary>
+    public Transform PresentationRoot => gridParent != null && gridParent.parent != transform
+        ? gridParent.parent : gridParent;
+
     // 重新整理背包（将物品向前移动填补空位）
     public void ReorganizeInventory()
     {

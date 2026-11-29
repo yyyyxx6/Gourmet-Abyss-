@@ -41,11 +41,37 @@ public class TopDownController : MonoBehaviour
     public bool randomRotation = true;
     #region --- 1. 基础设置 ---
     [Header("移动设置")]
-    [SerializeField] private float moveSpeed = 5f;
+    [SerializeField] private float moveSpeed = 6.5f;
+    [Tooltip("达到目标速度所需秒数；0 为即时响应。")]
+    [SerializeField, Min(0f)] private float accelerationTime = 0.06f;
+    [SerializeField, Min(0f)] private float decelerationTime = 0.04f;
+    [SerializeField, Min(0f)] private float reversalTime = 0.05f;
+    [SerializeField] private bool interpolateMovement = true;
+    private Vector3 movementVelocity, lastPhysicsPosition;
+    public float ActualPlanarSpeed { get; private set; }
+    public float TargetMoveSpeed => Mathf.Max(0f, moveSpeed * (1f + currentSpeedBonus));
+    public bool MovementLocked => !canPlayerMove || isDead || IsSettlementBlockingInput()
+        || (meleeCombat != null && meleeCombat.LocksMovement) || CombatHitPause.IsPaused(gameObject);
+
+    public PlayerMovementTuning CaptureMovementTuning() => new PlayerMovementTuning
+    {
+        moveSpeed = moveSpeed, turnSpeed = turnSpeed, accelerationTime = accelerationTime,
+        decelerationTime = decelerationTime, reversalTime = reversalTime,
+        mouseInactiveThreshold = mouseInactiveThreshold, interpolate = interpolateMovement
+    };
+
+    public void ApplyMovementTuning(PlayerMovementTuning value)
+    {
+        moveSpeed = Mathf.Max(0f, value.moveSpeed); turnSpeed = Mathf.Max(0f, value.turnSpeed);
+        accelerationTime = Mathf.Max(0f, value.accelerationTime); decelerationTime = Mathf.Max(0f, value.decelerationTime);
+        reversalTime = Mathf.Max(0f, value.reversalTime); mouseInactiveThreshold = Mathf.Max(0f, value.mouseInactiveThreshold);
+        interpolateMovement = value.interpolate;
+        if (rb != null) rb.interpolation = interpolateMovement ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
+    }
 
     [Header("旋转设置")]
     [Tooltip("数值越小旋转越平滑，越大越跟手")]
-    [SerializeField] private float turnSpeed = 15f;
+    [SerializeField] private float turnSpeed = 14f;
     #endregion
 
     #region --- 2. 状态系统 ---
@@ -265,13 +291,15 @@ public class TopDownController : MonoBehaviour
     /// 不受战斗瞄准时模型旋转影响。
     /// </summary>
     public Vector3 CameraFacingDirection => cameraFacingDirection;
-    [SerializeField] private float mouseInactiveThreshold = 0.1f; // 鼠标静止多久后算不活动
+    [SerializeField] private float mouseInactiveThreshold = 0.25f; // 鼠标静止多久后算不活动
 
     void Awake()
     {
         meleeCombat = GetComponent<PlayerMeleeCombat>();
         frameVisual = GetComponent<PlayerFrameVisual>();
         rb = GetComponent<Rigidbody>();
+        lastPhysicsPosition = rb.position;
+        rb.interpolation = interpolateMovement ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
         if (animator == null) animator = GetComponent<Animator>();
         CacheHitFlashRenderersIfNeeded();
 
@@ -734,10 +762,15 @@ public class TopDownController : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (isDead || IsSettlementBlockingInput()) return;
-        if (CombatHitPause.IsPaused(gameObject)) return;
+        Vector3 displacement = rb.position - lastPhysicsPosition; displacement.y = 0f;
+        ActualPlanarSpeed = displacement.magnitude / Time.fixedDeltaTime;
+        lastPhysicsPosition = rb.position;
+        if (isDead || IsSettlementBlockingInput() || CombatHitPause.IsPaused(gameObject)
+            || (PlayerStateManager.instance != null && PlayerStateManager.instance.isSettingUIActive))
+        { movementVelocity = Vector3.zero; ActualPlanarSpeed = 0f; return; }
         if (meleeCombat != null && meleeCombat.LocksMovement)
         {
+            movementVelocity = Vector3.zero;
             meleeCombat.AdvanceLunge(rb, Time.fixedDeltaTime);
             return;
         }
@@ -1314,10 +1347,11 @@ public class TopDownController : MonoBehaviour
 
     private void Move()
     {
-        if (!canPlayerMove) return;
-
-        float finalMoveSpeed = moveSpeed * (1f + currentSpeedBonus);
-        rb.MovePosition(rb.position + moveInput * finalMoveSpeed * Time.fixedDeltaTime);
+        if (!canPlayerMove) { movementVelocity = Vector3.zero; return; }
+        rb.interpolation = interpolateMovement ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
+        movementVelocity = Player3CMath.StepVelocity(movementVelocity, moveInput, TargetMoveSpeed,
+            accelerationTime, decelerationTime, reversalTime, Time.fixedDeltaTime);
+        rb.MovePosition(rb.position + movementVelocity * Time.fixedDeltaTime);
     }
 
     // --- 旋转与瞄准逻辑 (核心 3D 修正) ---
@@ -1350,8 +1384,8 @@ public class TopDownController : MonoBehaviour
                 // 只有当方向有效时才旋转
                 if (direction.sqrMagnitude > 0.001f)
                 {
-                    Quaternion targetRotation = Quaternion.LookRotation(direction);
-                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.fixedDeltaTime);
+
+                    transform.rotation = Player3CMath.StepFacing(transform.rotation, direction, turnSpeed, Time.fixedDeltaTime);
                 }
             }
             else if (moveInput.magnitude > 0.1f)
@@ -1360,8 +1394,8 @@ public class TopDownController : MonoBehaviour
                 Vector3 direction = moveInput;
                 if (direction.sqrMagnitude > 0.001f)
                 {
-                    Quaternion targetRotation = Quaternion.LookRotation(direction);
-                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.fixedDeltaTime);
+
+                    transform.rotation = Player3CMath.StepFacing(transform.rotation, direction, turnSpeed, Time.fixedDeltaTime);
                 }
             }
             // 否则保持当前旋转
@@ -1374,8 +1408,8 @@ public class TopDownController : MonoBehaviour
                 Vector3 direction = moveInput;
                 if (direction.sqrMagnitude > 0.001f)
                 {
-                    Quaternion targetRotation = Quaternion.LookRotation(direction);
-                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, turnSpeed * Time.fixedDeltaTime);
+
+                    transform.rotation = Player3CMath.StepFacing(transform.rotation, direction, turnSpeed, Time.fixedDeltaTime);
                 }
             }
             // 否则保持当前旋转
@@ -1399,6 +1433,8 @@ public class TopDownController : MonoBehaviour
     // 新增：在禁用时清理武器
     private void OnDisable()
     {
+        movementVelocity = Vector3.zero;
+        ActualPlanarSpeed = 0f;
         if (meleeCombat != null) meleeCombat.Cancel();
         if (hitFlashCoroutine != null)
         {

@@ -13,6 +13,11 @@ MonoBehaviour:
   m_Name: LittleDevilFrames
   m_EditorClassIdentifier: 
   framesPerSecond: 9
+  idleFramesPerSecond: 9
+  walkFramesPerSecond: 14
+  scaleWalkWithSpeed: 1
+  referenceMoveSpeed: 6.5
+  directionHysteresis: 0.12
   idleFront:
   - {fileID: 21300000, guid: 663581f03bfc66a4db2cad4a97c89cdf, type: 3}
   - {fileID: 21300000, guid: 0a093592769d5bf468de7a7d7c40cf57, type: 3}

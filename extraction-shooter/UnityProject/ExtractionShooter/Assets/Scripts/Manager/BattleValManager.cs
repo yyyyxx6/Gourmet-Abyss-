@@ -69,6 +69,11 @@ public class BattleValManager : PersistentMonoSingleton<BattleValManager>
     public float SecondaryAmmoPercentage => secondaryAmmoMax > 0 ? (float)secondaryAmmoCurrent / secondaryAmmoMax : 0;
 
     public bool IsActive => isActive;
+    // Magazine counters are distinct from the reserve pool despite the legacy field names.
+    public int PrimaryMagazineCurrent => primaryReserveAmmoCurrent;
+    public int SecondaryMagazineCurrent => secondaryReserveAmmoCurrent;
+    public int PrimaryMagazineCapacity => GetPrimaryEffectiveMagazineMax();
+    public int SecondaryMagazineCapacity => GetSecondaryEffectiveMagazineMax();
     public UnityEngine.UI.Image oxgImage;
     public UnityEngine.UI.Image weaponImage;
     public UnityEngine.UI.Image subWeaponImage;
