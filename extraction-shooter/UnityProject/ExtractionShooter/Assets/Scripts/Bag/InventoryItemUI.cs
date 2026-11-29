@@ -302,6 +302,8 @@ public class InventoryItemUI : MonoBehaviour, IPointerClickHandler
     }
 
     // 获取物品类型对应的图标
+    public Sprite DisplayIcon => slotData.isEmpty ? null : GetIconForType(slotData.itemType);
+
     private Sprite GetIconForType(ResourceType type)
     {
         foreach (var resourceIcon in resourceIcons)
