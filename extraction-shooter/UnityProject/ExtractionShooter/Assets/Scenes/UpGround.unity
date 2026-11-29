@@ -24609,7 +24609,7 @@ BoxCollider:
   m_Enabled: 1
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Center: {x: 0, y: 0.11, z: 0}
 --- !u!23 &398292251
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -32665,7 +32665,7 @@ MonoBehaviour:
   defaultSource: 0
   townProfile: {fileID: 0}
   dungeonProfile: {fileID: 0}
-  smoothTime: 0.3
+  smoothTime: 0.12
   offset: {x: 0, y: 0, z: 0}
   autoOffset: 1
   townLookAheadDistance: 1.5

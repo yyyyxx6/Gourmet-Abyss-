@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   orthographicSize: -1
   damping:
-    PositionSmoothTime: 0.3
+    PositionSmoothTime: 0.12
     RotationSmoothTime: 0.15
     LensSmoothTime: 0.18
     MaxPositionSpeed: 1000

@@ -767,10 +767,10 @@ public class TopDownController : MonoBehaviour
         lastPhysicsPosition = rb.position;
         if (isDead || IsSettlementBlockingInput() || CombatHitPause.IsPaused(gameObject)
             || (PlayerStateManager.instance != null && PlayerStateManager.instance.isSettingUIActive))
-        { movementVelocity = Vector3.zero; ActualPlanarSpeed = 0f; return; }
+        { StopPlanarMovement(); ActualPlanarSpeed = 0f; return; }
         if (meleeCombat != null && meleeCombat.LocksMovement)
         {
-            movementVelocity = Vector3.zero;
+            StopPlanarMovement();
             meleeCombat.AdvanceLunge(rb, Time.fixedDeltaTime);
             return;
         }
@@ -1347,11 +1347,23 @@ public class TopDownController : MonoBehaviour
 
     private void Move()
     {
-        if (!canPlayerMove) { movementVelocity = Vector3.zero; return; }
+        if (!canPlayerMove) { StopPlanarMovement(); return; }
         rb.interpolation = interpolateMovement ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
         movementVelocity = Player3CMath.StepVelocity(movementVelocity, moveInput, TargetMoveSpeed,
             accelerationTime, decelerationTime, reversalTime, Time.fixedDeltaTime);
-        rb.MovePosition(rb.position + movementVelocity * Time.fixedDeltaTime);
+        // Dynamic MovePosition teleports between physics steps, bypassing render interpolation.
+        // Keep vertical physics (gravity/ground contacts) while driving planar locomotion.
+        if (rb.isKinematic)
+            rb.MovePosition(rb.position + movementVelocity * Time.fixedDeltaTime);
+        else
+            rb.velocity = new Vector3(movementVelocity.x, rb.velocity.y, movementVelocity.z);
+    }
+
+    private void StopPlanarMovement()
+    {
+        movementVelocity = Vector3.zero;
+        if (rb != null && !rb.isKinematic)
+            rb.velocity = new Vector3(0f, rb.velocity.y, 0f);
     }
 
     // --- 旋转与瞄准逻辑 (核心 3D 修正) ---
@@ -1385,7 +1397,7 @@ public class TopDownController : MonoBehaviour
                 if (direction.sqrMagnitude > 0.001f)
                 {
 
-                    transform.rotation = Player3CMath.StepFacing(transform.rotation, direction, turnSpeed, Time.fixedDeltaTime);
+                    rb.MoveRotation(Player3CMath.StepFacing(rb.rotation, direction, turnSpeed, Time.fixedDeltaTime));
                 }
             }
             else if (moveInput.magnitude > 0.1f)
@@ -1395,7 +1407,7 @@ public class TopDownController : MonoBehaviour
                 if (direction.sqrMagnitude > 0.001f)
                 {
 
-                    transform.rotation = Player3CMath.StepFacing(transform.rotation, direction, turnSpeed, Time.fixedDeltaTime);
+                    rb.MoveRotation(Player3CMath.StepFacing(rb.rotation, direction, turnSpeed, Time.fixedDeltaTime));
                 }
             }
             // 否则保持当前旋转
@@ -1409,7 +1421,7 @@ public class TopDownController : MonoBehaviour
                 if (direction.sqrMagnitude > 0.001f)
                 {
 
-                    transform.rotation = Player3CMath.StepFacing(transform.rotation, direction, turnSpeed, Time.fixedDeltaTime);
+                    rb.MoveRotation(Player3CMath.StepFacing(rb.rotation, direction, turnSpeed, Time.fixedDeltaTime));
                 }
             }
             // 否则保持当前旋转
@@ -1433,7 +1445,7 @@ public class TopDownController : MonoBehaviour
     // 新增：在禁用时清理武器
     private void OnDisable()
     {
-        movementVelocity = Vector3.zero;
+        StopPlanarMovement();
         ActualPlanarSpeed = 0f;
         if (meleeCombat != null) meleeCombat.Cancel();
         if (hitFlashCoroutine != null)

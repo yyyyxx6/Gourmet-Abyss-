@@ -63,7 +63,7 @@ public class CameraFollow : MonoBehaviour
     [SerializeField] private DungeonCameraProfile dungeonProfile;
 
     [Header("跟随参数（无 Profile 时作为默认值）")]
-    [SerializeField] private float smoothTime = 0.3f;
+    [SerializeField] private float smoothTime = 0.12f;
     [SerializeField] private Vector3 offset;
     [SerializeField] private bool autoOffset = true;
     [SerializeField] private float townLookAheadDistance = 1.5f;

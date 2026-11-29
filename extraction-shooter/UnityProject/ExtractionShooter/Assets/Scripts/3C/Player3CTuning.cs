@@ -96,7 +96,7 @@ public sealed class PlayerCameraTuning
     [Range(10f, 70f)] public float fieldOfView = 40f;
     [Min(1f)] public float distance = 27.5f;
     [Min(0.1f)] public float orthographicSize = 8f;
-    public CameraDamping damping = new CameraDamping(0.3f);
+    public CameraDamping damping = new CameraDamping(0.12f);
     [Range(0f, 0.95f)] public float deadZone = 0.1f;
     [Min(0f)] public float pointerOffset = 3f;
     [Range(0.25f, 4f)] public float responseExponent = 1.4f;

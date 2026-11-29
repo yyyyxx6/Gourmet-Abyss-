@@ -97,7 +97,7 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
 
     public void AdvanceLunge(Rigidbody body, float deltaTime)
     {
-        if (lungeRemaining <= 0f || !controller.CanUseCombatActions) return;
+        if (deltaTime <= 0f || lungeRemaining <= 0f || !controller.CanUseCombatActions) return;
 
         float distance = Mathf.Min(lungeRemaining, lungeSpeed * deltaTime);
         if (body.SweepTest(AttackDirection, out var hit, distance, QueryTriggerInteraction.Ignore))
@@ -110,7 +110,15 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
             lungeRemaining -= distance;
         }
 
-        if (distance > 0f) body.MovePosition(body.position + AttackDirection * distance);
+        if (distance <= 0f) return;
+        if (body.isKinematic)
+            body.MovePosition(body.position + AttackDirection * distance);
+        else
+        {
+            // Match normal dynamic locomotion so rendering can interpolate the lunge too.
+            Vector3 velocity = AttackDirection * (distance / deltaTime);
+            body.velocity = new Vector3(velocity.x, body.velocity.y, velocity.z);
+        }
     }
 
     public static bool InSector(Vector3 delta, Vector3 forward, float radius, float angle)

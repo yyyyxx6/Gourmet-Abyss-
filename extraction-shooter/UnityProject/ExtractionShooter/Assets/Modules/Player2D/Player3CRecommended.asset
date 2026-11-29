@@ -160,7 +160,7 @@ MonoBehaviour:
     distance: 27.5
     orthographicSize: 8
     damping:
-      PositionSmoothTime: 0.3
+      PositionSmoothTime: 0.12
       RotationSmoothTime: 0.15
       LensSmoothTime: 0.18
       MaxPositionSpeed: 1000

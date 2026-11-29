@@ -13,11 +13,11 @@
 
 ## 默认参数
 
-小镇沿用默认值；地牢使用共享 `DungeonPerspectiveProfile`，其鼠标参数如下。
+小镇人物跟随使用场景的 `smoothTime`；地牢使用共享 `DungeonPerspectiveProfile`。两者的位置平滑时间均为 `0.12 s`，主角 3C 推荐预设同步此值。
 
 | 模式 | 参数 | 值 |
 |---|---|---:|
-| 通用 | Position Smooth Time | 0.30 s |
+| 小镇 / 地牢人物跟随 | Position Smooth Time | 0.12 s |
 | 小镇 | Look Ahead Distance | 1.50 m |
 | 小镇 | Look Ahead Smooth Time | 0.20 s |
 | 地牢 | Pointer Center Dead Zone | 0.10 |
