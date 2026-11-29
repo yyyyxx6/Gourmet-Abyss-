@@ -33,6 +33,21 @@ public sealed class CombatHUD : MonoBehaviour
     private Image currencyImage;
     private Sprite previousCurrencySprite;
     private bool previousCurrencyAspect;
+    // Source sizes and the row positions in the weapon HUD reference, in design pixels.
+    private const float WeaponFrameHeight = 79f;
+    private const float WeaponRowHeight = 20f;
+    private const float FirstWeaponDividerDepth = 24f;
+    private const float WeaponFillWidth = 187f;
+    private const float WeaponFillHeight = 24f;
+    private const float WeaponDividerHeight = 6f;
+    private static readonly Rect WeaponDividerUv = new Rect(0, 1f / 28, 1, WeaponDividerHeight / 28);
+
+    private struct FillLayout
+    {
+        public Vector2 size, position;
+        public Rect uv;
+    }
+    private readonly Dictionary<RawImage, FillLayout> fillLayouts = new Dictionary<RawImage, FillLayout>();
 
     private void Awake()
     {
@@ -60,12 +75,12 @@ public sealed class CombatHUD : MonoBehaviour
         Art("Portrait frame", healthRoot, portraitFrame, new Vector2(-296, 0), new Vector2(104, 104));
         healthText = Label("Health value", healthRoot, new Vector2(36, 0), new Vector2(560, 30), 22);
 
-        var weapons = Rect("Weapons", content.transform, new Vector2(1, 0), new Vector2(-258, 88), new Vector2(440, 140));
-        durabilityFill = Weapon(weapons, "Melee", new Vector2(-112, 0), meleeIcon, meleeSourceSize, durability, out _);
-        magazineFill = Weapon(weapons, "Ranged", new Vector2(112, 0), rangedIcon, rangedSourceSize, magazine, out var ranged);
-        reserveFill = Art("Reserve", ranged, reserve, new Vector2(0, 27), new Vector2(176, 22));
-        Art("Reserve frame", ranged, weaponBarFrame, new Vector2(0, 27), new Vector2(184, 26));
-        ammoText = Label("Ammo value", ranged, new Vector2(0, -58), new Vector2(170, 26), 22);
+        var weapons = Rect("Weapons", content.transform, new Vector2(1, 0), new Vector2(-270, 94), new Vector2(464, 152));
+        durabilityFill = Weapon(weapons, "Melee", new Vector2(-120, 0), meleeIcon, meleeSourceSize, durability, false, out _);
+        magazineFill = Weapon(weapons, "Ranged", new Vector2(120, 0), rangedIcon, rangedSourceSize, magazine, true, out var ranged);
+        ammoText = Label("Ammo value", ranged, new Vector2(76, -56), new Vector2(110, 28), 20);
+        ammoText.rectTransform.pivot = new Vector2(1, 0);
+        ammoText.alignment = TextAnchor.LowerRight;
 
         bagRoot = Rect("Backpack", content.transform, Vector2.one, new Vector2(-32, -30), new Vector2(140, 90));
         bagRoot.pivot = Vector2.one;
@@ -95,20 +110,60 @@ public sealed class CombatHUD : MonoBehaviour
         ApplyCurrencyIcon();
     }
 
-    private RawImage Weapon(Transform parent, string name, Vector2 position, Texture2D icon, Vector2 sourceSize, Texture2D bar, out RectTransform root)
+    private RawImage Weapon(Transform parent, string name, Vector2 position, Texture2D icon, Vector2 sourceSize, Texture2D bar, bool ranged, out RectTransform root)
     {
-        root = Rect(name, parent, new Vector2(.5f, .5f), position, new Vector2(208, 136));
-        Art("Background", root, weaponBackground, new Vector2(0, -20), new Vector2(200, 77));
-        // Fit the full source image uniformly. Weapon silhouettes must not be stretched to the frame ratio.
-        Vector2 iconSize = new Vector2(176, 67);
-        // Importers may resample NPOT source textures, so use the original art dimensions.
-        if (icon != null && sourceSize.x > 0 && sourceSize.y > 0)
-            iconSize = sourceSize * Mathf.Min(176f / sourceSize.x, 67f / sourceSize.y);
+        root = Rect(name, parent, new Vector2(.5f, .5f), position, new Vector2(224, 152));
+        // The outer frame supplies the only top and side strokes. The background clips
+        // the rows to the same slanted silhouette, including at different canvas scales.
+        float height = WeaponFrameHeight + WeaponRowHeight * (ranged ? 2 : 1);
+        var center = new Vector2(0, -62 + height * .5f);
+        var rows = CardArt("Background", root, weaponBackground, center, new Vector2(200, height - 2), 77);
+        rows.gameObject.AddComponent<Mask>();
+        var fill = WeaponFill("Fill", rows, bar, height, 6, FirstWeaponDividerDepth);
+        float reserveDividerDepth = FirstWeaponDividerDepth + WeaponRowHeight;
+        if (ranged)
+            reserveFill = WeaponFill("Reserve", rows, reserve, height, FirstWeaponDividerDepth, reserveDividerDepth);
+        // Draw both dividers above the fills so the lower fill cannot cover the first line.
+        WeaponDivider("Fill divider", rows, height, FirstWeaponDividerDepth);
+        if (ranged)
+            WeaponDivider("Reserve divider", rows, height, reserveDividerDepth);
+
+        // Use original art dimensions; NPOT importer resampling must not resize the UI icon.
+        Vector2 iconSize = sourceSize.x > 0 && sourceSize.y > 0 ? sourceSize : new Vector2(146, 65);
         Art("Icon", root, icon, new Vector2(0, -20), iconSize);
-        var fill = Art("Fill", root, bar, new Vector2(0, 54), new Vector2(176, 22));
-        Art("Bar frame", root, weaponBarFrame, new Vector2(0, 54), new Vector2(184, 26));
-        Art("Frame", root, weaponFrame, new Vector2(0, -20), new Vector2(207, 79));
+        CardArt("Frame", root, weaponFrame, center, new Vector2(207, height), WeaponFrameHeight);
         return fill;
+    }
+
+    private static RawImage WeaponFill(string name, RectTransform background, Texture2D texture, float cardHeight, float topDepth, float bottomDepth)
+    {
+        float depth = (topDepth + bottomDepth) * .5f;
+        float height = bottomDepth - topDepth;
+        var position = new Vector2(WeaponRowX(cardHeight, depth), cardHeight * .5f - depth);
+        var fill = Art(name, background, texture, position, new Vector2(WeaponFillWidth, height));
+        // Match the displayed height to the sampled source pixels. Only the visible region changes.
+        float uvHeight = height / WeaponFillHeight;
+        fill.uvRect = new Rect(0, (1 - uvHeight) * .5f, 1, uvHeight);
+        return fill;
+    }
+
+    private void WeaponDivider(string name, RectTransform background, float cardHeight, float depth)
+    {
+        var position = new Vector2(WeaponRowX(cardHeight, depth), cardHeight * .5f - depth);
+        var divider = Art(name, background, weaponBarFrame, position, new Vector2(195, WeaponDividerHeight));
+        divider.uvRect = WeaponDividerUv;
+    }
+
+    private static float WeaponRowX(float cardHeight, float depth)
+    {
+        return 12f + (cardHeight - WeaponFrameHeight - depth) * WeaponCardArt.SideSlope;
+    }
+
+    private static RectTransform CardArt(string name, Transform parent, Texture2D texture, Vector2 position, Vector2 size, float nativeHeight)
+    {
+        var rect = Rect(name, parent, Vector2.one * .5f, position, size);
+        rect.gameObject.AddComponent<WeaponCardArt>().SetArt(texture, nativeHeight);
+        return rect;
     }
 
     private void LateUpdate()
@@ -286,14 +341,24 @@ public sealed class CombatHUD : MonoBehaviour
         var sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), Vector2.one * .5f, 100, 0, SpriteMeshType.FullRect, border);
         ownedSprites.Add(sprite); return sprite;
     }
-    private static void Fill(RawImage image, float value)
+    private void Fill(RawImage image, float value)
     {
         if (image == null) return;
+        if (!fillLayouts.TryGetValue(image, out var layout))
+        {
+            layout = new FillLayout
+            {
+                size = image.rectTransform.sizeDelta,
+                position = image.rectTransform.anchoredPosition,
+                uv = image.uvRect
+            };
+            fillLayouts.Add(image, layout);
+        }
         float fraction = Mathf.Clamp01(value);
-        image.rectTransform.sizeDelta = new Vector2((image.name == "Health fill" ? 582 : 176) * fraction, image.rectTransform.sizeDelta.y);
+        image.rectTransform.sizeDelta = new Vector2(layout.size.x * fraction, layout.size.y);
         image.rectTransform.pivot = new Vector2(0, .5f);
-        image.rectTransform.anchoredPosition = new Vector2(image.name == "Health fill" ? -255 : -88, image.rectTransform.anchoredPosition.y);
-        image.uvRect = new Rect(0, 0, fraction, 1);
+        image.rectTransform.anchoredPosition = new Vector2(layout.position.x - layout.size.x * .5f, layout.position.y);
+        image.uvRect = new Rect(layout.uv.x, layout.uv.y, layout.uv.width * fraction, layout.uv.height);
     }
     private static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
     {

@@ -55,3 +55,11 @@
 ### 验证
 
 复跑 74 个行为断言全部通过；另验证两种武器原图比例、蓝条边框引用与尺寸、新金币绑定和等比显示。已检查 Layer1 实机截图：`Library/CombatHUDRegression/layer1-weapon-frames-token.png`。
+
+## 武器栏参考图对齐
+
+整体斜边外框包住武器展示区和进度条。近战顶部为绿色耐久条，远程顶部依次为黄色弹夹条和蓝色备用弹药条。原框素材的横向白线作为分隔线，两端贴合外框。
+
+进度条从 187×24 原图按像素比例裁切，数值变化时只缩短显示长度。武器图标分别使用 146×65 和 160×50 的原图尺寸，弹药数字显示在远程栏右下角。
+
+在 Layer1 验证了满量、半量、弹夹清空和换弹。换弹后备用弹药从 60 减至 48，两条白线位置保持固定。本机实机图为 `Library/CombatHUDRegression/weapon-reference-scale-full-detail.png` 和 `Library/CombatHUDRegression/weapon-reference-scale-partial-detail.png`。
