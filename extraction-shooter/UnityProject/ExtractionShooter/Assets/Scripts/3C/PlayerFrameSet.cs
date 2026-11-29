@@ -4,6 +4,21 @@ using UnityEngine;
 public sealed class PlayerFrameSet : ScriptableObject
 {
     [Min(1)] public float framesPerSecond = 9f;
+    [Tooltip("0 沿用原 FPS；待机和行走可分别调整。")]
+    [Min(0f)] public float idleFramesPerSecond, walkFramesPerSecond;
+    public bool scaleWalkWithSpeed;
+    [Min(0.1f)] public float referenceMoveSpeed = 8f;
+    [Range(0f, 0.4f)] public float directionHysteresis = 0.1f;
+
+    public float PlaybackFps(bool moving, float speed)
+    {
+        float fps = moving ? walkFramesPerSecond : idleFramesPerSecond;
+        if (fps <= 0f) fps = framesPerSecond;
+        return ResolveFps(fps, moving, speed, scaleWalkWithSpeed, referenceMoveSpeed);
+    }
+    public static float ResolveFps(float fps, bool moving, float speed, bool scaleWithSpeed, float referenceSpeed)
+        => Mathf.Max(1f, fps) * (moving && scaleWithSpeed
+            ? Mathf.Clamp(speed / Mathf.Max(0.1f, referenceSpeed), 0f, 3f) : 1f);
     public Sprite[] idleFront, idleBack, idleSide;
     public Sprite[] walkFront, walkBack, walkSide;
     public Sprite[] attack1 = new Sprite[0], attack2 = new Sprite[0], attack3 = new Sprite[0], death = new Sprite[0];

@@ -126,7 +126,7 @@ public static class PlayerCombatAcceptance
         controller.SetPlayerMovementEnabled(true);
         Set(controller, "currentAimPoint", Vector3.forward * 5f);
         var slamTarget = Target("Slam disk edge", new Vector3(0f, 0f, 2.7f));
-        var outsideSlam = Target("Outside slam", new Vector3(0f, 0f, 3.5f));
+        var outsideSlam = Target("Outside slam", new Vector3(0f, 0f, 3.8f));
         Physics.SyncTransforms();
         Check(melee.TryStartAttack(2, Vector3.forward), "Slam could not start");
         melee.Tick(false, false, 0.3f);

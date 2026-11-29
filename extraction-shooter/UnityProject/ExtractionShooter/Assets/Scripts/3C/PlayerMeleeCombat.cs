@@ -12,15 +12,26 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
     public Material effectMaterial;
     public float hitHeight = 0.8f;
     public float verticalTolerance = 1.5f;
+    [Tooltip("从命中帧开始持续检测的秒数；同一敌人每段仍只扣血一次。")]
+    [Min(0f)] public float hitWindowDuration = 0.09f;
     public bool IsAttacking { get; private set; }
     public int ComboStep { get; private set; }
+    public int AttackSequence { get; private set; }
     public Vector3 AttackDirection { get; private set; } = Vector3.forward;
     public float AttackProgress => duration > 0f ? Mathf.Clamp01(elapsed / duration) : 0f;
     public bool LocksMovement => IsAttacking;
+    public float AttackRadius => (Stats != null ? (ComboStep == 2 ? Stats.meleeSlamRadius : Stats.meleeRange) : 2.2f)
+        * (1f + Mathf.Max(0f, controller != null ? controller.currentAttackRangeRate : 0f));
+    public float AttackAngle => ComboStep == 2 ? 360f : Stats != null ? Stats.meleeArcAngle : 120f;
+    public Vector3 AttackCenter => transform.position + (ComboStep == 2 ? AttackDirection
+        * (Stats != null ? Stats.meleeSlamOffset : 1.5f) * (1f + Mathf.Max(0f, controller != null ? controller.currentAttackRangeRate : 0f)) : Vector3.zero);
+    public bool IsDamageWindow => IsAttacking && lungeRemaining <= 0f && elapsed >= hitTime && !hitApplied;
+    public bool IsWindingUp => IsAttacking && (elapsed < hitTime || lungeRemaining > 0f);
     private TopDownController controller;
     private float elapsed, duration, hitTime, chainUntil;
     private float lungeRemaining, lungeSpeed;
-    private bool hitApplied, queued;
+    private bool hitApplied, queued, sampledHit, hitFeedbackPlayed;
+    private float hitWindowEnd;
     private int nextStep;
     private readonly HashSet<EnemyHealth> hitTargets = new HashSet<EnemyHealth>();
     private WeaponStatsManager Stats => WeaponStatsManager.Instance;
@@ -46,7 +57,12 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
             bool lunging = lungeRemaining > 0f;
             if (lunging) elapsed = Mathf.Min(elapsed, hitTime);
             if (pressed && AttackProgress >= (Stats != null ? Stats.MeleeQueueStartFraction : 0.65f)) queued = true;
-            if (!hitApplied && !lunging && elapsed >= hitTime) { hitApplied = true; ResolveHit(); }
+            if (!hitApplied && !lunging && elapsed >= hitTime)
+            {
+                // Sample at least once even if a slow frame steps across the entire active window.
+                if (!sampledHit || elapsed <= hitWindowEnd) { ResolveHit(); sampledHit = true; }
+                if (elapsed >= hitWindowEnd) hitApplied = true;
+            }
             if (elapsed < duration || lunging) return;
             IsAttacking = false;
             nextStep = (ComboStep + 1) % 3;
@@ -69,9 +85,13 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
         AttackDirection = direction.sqrMagnitude > 0.001f ? direction.normalized : transform.forward;
         duration = Stats != null ? Stats.MeleeDuration(ComboStep) : 0.4f;
         hitTime = duration * (Stats != null ? Stats.MeleeHitFraction(ComboStep) : 0.45f);
+        hitWindowEnd = Mathf.Min(duration, hitTime + Mathf.Max(0f, hitWindowDuration));
         lungeRemaining = Stats != null ? Stats.MeleeLungeDistance(ComboStep) : 0f;
         lungeSpeed = lungeRemaining / Mathf.Max(hitTime, Time.fixedDeltaTime);
-        elapsed = 0f; hitApplied = false; IsAttacking = true; hitTargets.Clear();
+        elapsed = 0f; hitApplied = false; sampledHit = false; hitFeedbackPlayed = false;
+        IsAttacking = true; hitTargets.Clear();
+        AttackSequence++;
+        MeleeRangeEffect.Track(this, effectMaterial);
         return true;
     }
 
@@ -100,15 +120,36 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
             (delta.sqrMagnitude < 0.0001f || Vector3.Dot(delta.normalized, forward.normalized) >= Mathf.Cos(angle * 0.5f * Mathf.Deg2Rad));
     }
 
+    // A root pivot outside the sector does not make the part of its body inside it unhittable.
+    // For a convex sector, the nearest collider surface or either radial edge covers intersection.
+    public static bool TryContact(Collider candidate, Vector3 center, Vector3 forward,
+        float radius, float angle, float height, out Vector3 contact)
+    {
+        contact = center;
+        if (candidate == null || !candidate.enabled || radius <= 0f) return false;
+        Vector3 sample = center; sample.y = Mathf.Clamp(height, candidate.bounds.min.y, candidate.bounds.max.y);
+        Vector3 nearest = candidate.ClosestPoint(sample);
+        if (InSector(nearest - center, forward, radius, angle)) { contact = nearest; return true; }
+        if (angle >= 359.9f) return false;
+        forward.y = 0f;
+        if (forward.sqrMagnitude < 0.0001f) return false;
+        forward.Normalize();
+        for (int i = 0; i < 2; i++)
+        {
+            float sign = i == 0 ? -1f : 1f;
+            Vector3 edge = Quaternion.AngleAxis(sign * angle * 0.5f, Vector3.up) * forward;
+            if (candidate.Raycast(new Ray(sample, edge), out var hit, radius)) { contact = hit.point; return true; }
+        }
+        return false;
+    }
+
     private void ResolveHit()
     {
-        float scale = 1f + Mathf.Max(0f, controller.currentAttackRangeRate);
-        float radius = (Stats != null ? (ComboStep == 2 ? Stats.meleeSlamRadius : Stats.meleeRange) : 2f) * scale;
-        float angle = Stats != null ? Stats.meleeArcAngle : 110f;
+        float radius = AttackRadius;
+        float angle = AttackAngle;
         Vector3 origin = transform.position;
-        Vector3 center = origin + (ComboStep == 2 ? AttackDirection * (Stats != null ? Stats.meleeSlamOffset : 1.5f) * scale : Vector3.zero);
+        Vector3 center = AttackCenter;
         Vector3 hitCenter = center + Vector3.up * hitHeight;
-        MeleeRangeEffect.Show(center, AttackDirection, radius, ComboStep == 2 ? 360f : angle, effectMaterial);
         Collider[] colliders = Physics.OverlapSphere(hitCenter, radius + verticalTolerance, targetLayers, QueryTriggerInteraction.Collide);
         bool hit = false;
         foreach (Collider candidate in colliders)
@@ -117,9 +158,7 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
             if (target == null || target.IsDead || target.transform.IsChildOf(transform) || hitTargets.Contains(target)) continue;
             Vector3 targetPosition = target.transform.position;
             if (Mathf.Abs(targetPosition.y - origin.y) > verticalTolerance) continue;
-            Vector3 delta = targetPosition - center; delta.y = 0f;
-            if (ComboStep == 2 ? delta.sqrMagnitude > radius * radius : !InSector(delta, AttackDirection, radius, angle)) continue;
-            Vector3 contact = candidate.ClosestPoint(hitCenter);
+            if (!TryContact(candidate, center, AttackDirection, radius, angle, hitCenter.y, out Vector3 contact)) continue;
             if (Physics.Linecast(origin + Vector3.up * hitHeight, contact, obstacleLayers, QueryTriggerInteraction.Ignore)) continue;
             hitTargets.Add(target);
             float damage = Stats != null ? Stats.MeleeDamage(ComboStep) * Stats.meleeDamageMultiplier : 10f;
@@ -131,8 +170,9 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
             CombatHitPause.Play(target.gameObject, 0.05f);
             hit = true;
         }
-        if (hit)
+        if (hit && !hitFeedbackPlayed)
         {
+            hitFeedbackPlayed = true;
             CombatHitPause.Play(gameObject, 0.05f);
             CameraService.PlayImpulse(0.1f, 0.08f);
             if (AudioManager.Instance != null) AudioManager.Instance.PlayAudio("0");

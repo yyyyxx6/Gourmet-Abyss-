@@ -62,7 +62,7 @@ public class WeaponStatsManager : PersistentMonoSingleton<WeaponStatsManager>
     public bool useMeleeLoadout = true;
     public float meleeDamage1 = 10f, meleeDamage2 = 12f, meleeDamage3 = 20f;
     public int meleeDurabilityMax = 100;
-    public float meleeRange = 2f, meleeArcAngle = 110f, meleeSlamRadius = 1.4f, meleeSlamOffset = 1.5f;
+    public float meleeRange = 2.2f, meleeArcAngle = 120f, meleeSlamRadius = 1.5f, meleeSlamOffset = 1.5f;
     public float meleeDuration1 = 0.4f, meleeDuration2 = 0.4f, meleeDuration3 = 0.6f;
     public float meleeComboWindow = 0.3f;
     [Range(0f, 1f)] public float meleeHitFraction = 0.45f;

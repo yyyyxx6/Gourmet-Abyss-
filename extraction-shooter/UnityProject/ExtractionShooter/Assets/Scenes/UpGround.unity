@@ -71679,7 +71679,7 @@ PrefabInstance:
     - target: {fileID: 64071833070723502, guid: 836c3835495e7f347b42d85e72188062,
         type: 3}
       propertyPath: turnSpeed
-      value: 100
+      value: 14
       objectReference: {fileID: 0}
     - target: {fileID: 64071833070723502, guid: 836c3835495e7f347b42d85e72188062,
         type: 3}

@@ -87,6 +87,52 @@ public class CameraFollow : MonoBehaviour
     private Transform _defaultTarget;
     private Transform _overrideTarget;
     private Vector3 _baseOffset;
+    private PlayerCameraTuning tuningOverride;
+    private ICameraTargetSource untunedSource;
+    private Vector3 untunedOffset;
+    private Quaternion untunedRotation;
+
+    public PlayerCameraTuning CaptureTuning()
+    {
+        Camera cam = _director != null ? _director.Camera : GetComponent<Camera>();
+        var p = dungeonProfile as DungeonPerspectiveProfile;
+        return new PlayerCameraTuning
+        {
+            perspective = p != null || (cam != null && !cam.orthographic),
+            pitch = p != null ? p.EffectivePitch : transform.eulerAngles.x,
+            fieldOfView = p != null ? p.EffectiveFieldOfView : cam != null ? cam.fieldOfView : 40f,
+            distance = p != null ? p.distance : DefaultTarget != null ? Vector3.Distance(transform.position, DefaultTarget.position) : 27.5f,
+            orthographicSize = dungeonProfile != null && dungeonProfile.orthographicSize > 0f
+                ? dungeonProfile.orthographicSize : cam != null ? cam.orthographicSize : 8f,
+            damping = dungeonProfile != null ? dungeonProfile.damping : townProfile != null ? townProfile.damping : new CameraDamping(smoothTime),
+            deadZone = dungeonProfile != null ? dungeonProfile.centerDeadZone : dungeonPointerDeadZone,
+            pointerOffset = dungeonProfile != null ? dungeonProfile.maxPointerOffset : dungeonPointerMaxOffset,
+            responseExponent = dungeonProfile != null ? dungeonProfile.responseExponent : dungeonPointerResponseExponent,
+            pointerSmoothTime = dungeonProfile != null ? dungeonProfile.pointerSmoothTime : dungeonPointerSmoothTime,
+            lookAhead = townProfile != null ? townProfile.lookAheadDistance : townLookAheadDistance,
+            lookAheadSmoothTime = townProfile != null ? townProfile.lookAheadSmoothTime : townLookAheadSmoothTime
+        };
+    }
+
+    // Explicit temporary override: never changes a shared Profile or the authored camera fields.
+    public void ApplyTuning(PlayerCameraTuning value)
+    {
+        if (tuningOverride == null)
+        { untunedSource = _baseSource; untunedOffset = _baseOffset; untunedRotation = transform.rotation; }
+        tuningOverride = value;
+        RegisterBaseSource();
+    }
+
+    public void ClearTuning()
+    {
+        if (tuningOverride == null) return;
+        tuningOverride = null;
+        if (untunedSource == null) { RegisterBaseSource(); return; }
+        _baseSource = untunedSource; _baseSource.Target = DefaultTarget; _baseOffset = untunedOffset;
+        untunedSource = null;
+        _baseLease?.Dispose();
+        if (_director != null) _baseLease = _director.AcquireShot(this, _baseSource, CameraShotOptions.Gameplay("Restored gameplay"));
+    }
 
     public event Action OnOverrideClearedByPlayerMove;
     public CameraDirector Director => _director;
@@ -146,8 +192,8 @@ public class CameraFollow : MonoBehaviour
         if (cam == null)
             return;
 
-        Quaternion rotation = transform.rotation;
-        _baseOffset = ResolveBaseOffset(rotation);
+        Quaternion rotation = tuningOverride != null ? untunedRotation : transform.rotation;
+        _baseOffset = tuningOverride != null ? untunedOffset : ResolveBaseOffset(rotation);
         float currentSize = cam.orthographicSize;
         LegacyDefaultSource selected = ResolveDefaultSource(rotation);
 
@@ -195,6 +241,20 @@ public class CameraFollow : MonoBehaviour
                 damping);
         }
 
+        if (tuningOverride != null)
+        {
+            var t = tuningOverride;
+            if (selected == LegacyDefaultSource.Town)
+                _baseSource = new TownFollowCameraSource(DefaultTarget, ResolvePlayerFacing,
+                    _baseOffset, rotation, t.orthographicSize, t.lookAhead, t.lookAheadSmoothTime, t.damping);
+            else
+            {
+                var view = Quaternion.Euler(t.pitch, rotation.eulerAngles.y, 0f);
+                _baseSource = new DungeonAimCameraSource(DefaultTarget, -(view * Vector3.forward) * t.distance,
+                    view, t.orthographicSize, t.deadZone, t.pointerOffset, t.responseExponent,
+                    t.pointerSmoothTime, t.damping, t.perspective, t.fieldOfView);
+            }
+        }
         _baseLease?.Dispose();
         _baseLease = _director.AcquireShot(
             this,

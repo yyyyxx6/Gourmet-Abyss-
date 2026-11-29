@@ -114330,8 +114330,12 @@ MonoBehaviour:
   dropForce: 20
   upwardForce: 10
   randomRotation: 1
-  moveSpeed: 8
-  turnSpeed: 10
+  moveSpeed: 6.5
+  accelerationTime: 0.06
+  decelerationTime: 0.04
+  reversalTime: 0.05
+  interpolateMovement: 1
+  turnSpeed: 14
   isInCombat: 1
   toggleCombatKey: 102
   allowMouseInNonCombat: 0
@@ -114395,7 +114399,7 @@ MonoBehaviour:
   currentAttackRangeRate: 0
   isDead: 0
   canPlayerMove: 1
-  mouseInactiveThreshold: 0.1
+  mouseInactiveThreshold: 0.25
 --- !u!136 &6428745746439956986
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -114592,6 +114596,7 @@ MonoBehaviour:
   effectMaterial: {fileID: 2100000, guid: 7cfa943e3fce8df448d86c11537620d3, type: 2}
   hitHeight: 0.8
   verticalTolerance: 1.5
+  hitWindowDuration: 0.09
 --- !u!1 &5885519273227801900
 GameObject:
   m_ObjectHideFlags: 0
