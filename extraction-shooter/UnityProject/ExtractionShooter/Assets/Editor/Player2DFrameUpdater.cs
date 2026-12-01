@@ -191,7 +191,8 @@ public static class Player2DFrameUpdater
         {
             Discover("idleFront", "待机正面"), Discover("idleBack", "待机背面"),
             Discover("idleSide", "待机侧面"), Discover("walkFront", "行走正面"),
-            Discover("walkBack", "行走背面"), Discover("walkSide", "行走侧面"),
+            Discover("walkBack", "行走背面"), Discover("walkSide", Directory.GetDirectories(Source)
+                .Any(p => Path.GetFileName(p).Contains("奔跑侧面序列")) ? "奔跑侧面序列" : "行走侧面"),
             Discover("attack1", "侧面普攻1"), Discover("attack2", "侧面普攻2"), Discover("attack3", "侧面普攻3")
         };
         if (Directory.GetDirectories(Source).Any(p => Path.GetFileName(p).Contains("死亡"))) groups.Add(Discover("death", "死亡"));
@@ -263,8 +264,8 @@ public static class Player2DFrameUpdater
         importer.maxTextureSize = Math.Max(importer.maxTextureSize, requiredSize);
         var settings = new TextureImporterSettings();
         importer.ReadTextureSettings(settings);
-        settings.spriteAlignment = (int)SpriteAlignment.Custom;
-        settings.spritePivot = new Vector2(0.5f, 0.2f);
+        settings.spriteAlignment = (int)SpriteAlignment.Center;
+        settings.spritePivot = new Vector2(0.5f, 0.5f);
         importer.SetTextureSettings(settings);
         var corrected = new List<string>();
         foreach (string platform in new[] { "Standalone", "Android", "iPhone", "WebGL", "Windows Store Apps" })
@@ -294,9 +295,8 @@ public static class Player2DFrameUpdater
         GameObject contents = PrefabUtility.LoadPrefabContents(PrefabPath);
         try
         {
-            Transform visualRoot = contents.transform.Find("VisualRoot2D/Sprite");
-            SpriteRenderer renderer = visualRoot != null ? visualRoot.GetComponent<SpriteRenderer>() : null;
             PlayerFrameVisual visual = contents.GetComponent<PlayerFrameVisual>();
+            SpriteRenderer renderer = visual != null ? visual.spriteRenderer : null;
             if (renderer == null || visual == null || visual.frames != frames)
                 throw new InvalidOperationException("Existing Player prefab visual/frame-set binding is missing; not running migration.");
             report.prefabInitialSpriteBefore = renderer.sprite != null ? AssetDatabase.GetAssetPath(renderer.sprite) : "Missing";
@@ -305,6 +305,7 @@ public static class Player2DFrameUpdater
             if (report.prefabInitialSpriteChanged)
             {
                 renderer.sprite = frames.idleFront[0];
+                renderer.GetComponentInParent<PlayerSpriteAnchor>()?.ApplyAlignment();
                 if (PrefabUtility.SaveAsPrefabAsset(contents, PrefabPath) == null)
                     throw new InvalidOperationException("Could not save the repaired initial Sprite reference.");
             }
@@ -325,7 +326,7 @@ public static class Player2DFrameUpdater
             var player = (GameObject)PrefabUtility.InstantiatePrefab(prefab, preview);
             player.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             var visual = player.GetComponent<PlayerFrameVisual>();
-            SpriteRenderer renderer = player.transform.Find("VisualRoot2D/Sprite").GetComponent<SpriteRenderer>();
+            SpriteRenderer renderer = visual.spriteRenderer;
             Transform art = renderer.transform;
             Vector3 authoredScale = art.localScale;
             foreach (Renderer other in player.GetComponentsInChildren<Renderer>(true)) other.enabled = other == renderer;
@@ -341,7 +342,7 @@ public static class Player2DFrameUpdater
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.82f, 0.85f, 0.88f, 1f);
             camera.allowHDR = false; camera.allowMSAA = false;
-            FrameCamera(camera, art, authoredScale, frames);
+            FrameCamera(camera, renderer, authoredScale, frames);
             target = new RenderTexture(PreviewSize, PreviewSize, 24, RenderTextureFormat.ARGB32);
             camera.targetTexture = target;
             readback = new Texture2D(PreviewSize, PreviewSize, TextureFormat.RGB24, false);
@@ -368,6 +369,7 @@ public static class Player2DFrameUpdater
                 {
                     renderer.sprite = sprite; renderer.flipX = flip; renderer.color = Color.white;
                     art.localScale = authoredScale * frames.CanvasScale(sprite);
+                    renderer.GetComponentInParent<PlayerSpriteAnchor>()?.ApplyAlignment();
                     camera.Render(); camera.Render(); // Warm the SRP camera before capturing the evidence.
                     RenderTexture.active = target;
                     readback.ReadPixels(new Rect(0, 0, PreviewSize, PreviewSize), 0, 0); readback.Apply();
@@ -394,13 +396,18 @@ public static class Player2DFrameUpdater
         }
     }
 
-    private static void FrameCamera(Camera camera, Transform art, Vector3 authoredScale, PlayerFrameSet frames)
+    private static void FrameCamera(Camera camera, SpriteRenderer renderer, Vector3 authoredScale, PlayerFrameSet frames)
     {
+        Transform art = renderer.transform;
+        Sprite initialSprite = renderer.sprite;
+        var anchor = renderer.GetComponentInParent<PlayerSpriteAnchor>();
         float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
         foreach (Sprite sprite in new[] { frames.idleFront, frames.idleSide, frames.walkFront, frames.walkBack,
             frames.attack1, frames.attack2, frames.attack3 }.SelectMany(s => s))
         {
+            renderer.sprite = sprite;
             art.localScale = authoredScale * frames.CanvasScale(sprite);
+            anchor?.ApplyAlignment();
             foreach (Vector2 pixel in new[] { Vector2.zero, sprite.rect.size })
             {
                 Vector2 local = (pixel - sprite.pivot) / sprite.pixelsPerUnit;
@@ -413,7 +420,9 @@ public static class Player2DFrameUpdater
         camera.orthographicSize = Mathf.Max(maxX - minX, maxY - minY) * 0.575f;
         camera.transform.position = camera.transform.right * ((minX + maxX) * 0.5f) +
             camera.transform.up * ((minY + maxY) * 0.5f) - camera.transform.forward * 10f;
+        renderer.sprite = initialSprite;
         art.localScale = authoredScale;
+        anchor?.ApplyAlignment();
     }
 
     private static string SceneState()

@@ -728,13 +728,18 @@ public sealed class Player3CWorkbench : EditorWindow
         readonly PreviewRenderUtility preview = new PreviewRenderUtility();
         readonly GameObject root;
         readonly SpriteRenderer sprite, ghost;
+        readonly Transform spritePose, ghostPose;
+        readonly PlayerSpriteAnchor spriteAnchor, ghostAnchor, authoredAnchor;
         readonly Material lineMaterial;
         readonly List<LineRenderer> grid = new List<LineRenderer>();
         public PreviewStage()
         {
             root = new GameObject("3C preview only") { hideFlags = HideFlags.HideAndDontSave };
-            sprite = new GameObject("Sprite").AddComponent<SpriteRenderer>(); sprite.transform.SetParent(root.transform);
-            ghost = new GameObject("Previous frame").AddComponent<SpriteRenderer>(); ghost.transform.SetParent(root.transform);
+            spritePose = new GameObject("Frame pose").transform; spritePose.SetParent(root.transform, false);
+            ghostPose = new GameObject("Previous frame pose").transform; ghostPose.SetParent(root.transform, false);
+            spriteAnchor = CreateAnchor(spritePose, "Sprite", out sprite);
+            ghostAnchor = CreateAnchor(ghostPose, "Previous frame", out ghost);
+            authoredAnchor = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefab)?.GetComponentInChildren<PlayerSpriteAnchor>(true);
             ghost.color = new Color(0.3f, 0.7f, 1f, 0.23f); ghost.sortingOrder = -1;
             lineMaterial = new Material(Shader.Find("Sprites/Default")) { hideFlags = HideFlags.HideAndDontSave };
             for (int i = 0; i < 47; i++)
@@ -747,6 +752,12 @@ public sealed class Player3CWorkbench : EditorWindow
             preview.AddSingleGO(root); preview.camera.nearClipPlane = 0.05f; preview.camera.farClipPlane = 300f;
             preview.camera.clearFlags = CameraClearFlags.SolidColor; preview.camera.backgroundColor = new Color(0.12f, 0.14f, 0.17f);
         }
+        static PlayerSpriteAnchor CreateAnchor(Transform parent, string name, out SpriteRenderer renderer)
+        {
+            var node = new GameObject("SpriteAnchor"); node.transform.SetParent(parent, false);
+            renderer = new GameObject(name).AddComponent<SpriteRenderer>(); renderer.transform.SetParent(node.transform, false);
+            var anchor = node.AddComponent<PlayerSpriteAnchor>(); anchor.spriteRenderer = renderer; return anchor;
+        }
         public void Draw(Rect rect, Player3CPreset p, Sprite[] frames, int index, Vector3 position, bool flip, float scale, Vector3 cameraTarget, bool showGhost, string capturePath = null, bool inspect = false)
         {
             var t = p.cameraTuning; Camera camera = preview.camera;
@@ -755,8 +766,10 @@ public sealed class Player3CWorkbench : EditorWindow
             camera.fieldOfView = t.fieldOfView; camera.aspect = rect.width / rect.height;
             camera.transform.SetPositionAndRotation(cameraTarget - rotation * Vector3.forward * Mathf.Max(1f, t.distance), rotation);
             sprite.sprite = frames != null && frames.Length > 0 ? frames[index] : null;
-            sprite.flipX = flip; sprite.transform.SetPositionAndRotation(position, rotation);
+            sprite.flipX = flip; spritePose.SetPositionAndRotation(position, rotation);
             sprite.transform.localScale = Vector3.one * scale * p.frames.CanvasScale(sprite.sprite);
+            spriteAnchor.normalizedAnchor = authoredAnchor != null ? authoredAnchor.normalizedAnchor : PlayerSpriteAnchor.DefaultAnchor;
+            spriteAnchor.ApplyAlignment();
             if (inspect && frames != null && frames.Length > 0)
             {
                 camera.orthographic = true;
@@ -773,8 +786,10 @@ public sealed class Player3CWorkbench : EditorWindow
             }
             ghost.enabled = showGhost && frames != null && frames.Length > 1;
             ghost.sprite = ghost.enabled ? frames[(index + frames.Length - 1) % frames.Length] : null;
-            ghost.flipX = flip; ghost.transform.SetPositionAndRotation(position - camera.transform.forward * 0.005f, rotation);
+            ghost.flipX = flip; ghostPose.SetPositionAndRotation(position - camera.transform.forward * 0.005f, rotation);
             ghost.transform.localScale = Vector3.one * scale * p.frames.CanvasScale(ghost.sprite);
+            ghostAnchor.normalizedAnchor = spriteAnchor.normalizedAnchor;
+            ghostAnchor.ApplyAlignment();
             float cx = Mathf.Floor(cameraTarget.x), cz = Mathf.Floor(cameraTarget.z);
             for (int i = 0; i < 21; i++)
             {
