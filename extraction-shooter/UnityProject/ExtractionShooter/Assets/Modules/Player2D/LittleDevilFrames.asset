@@ -86,16 +86,10 @@ MonoBehaviour:
   - {fileID: 21300000, guid: bc32f976f6940a14f9189dffdb80f130, type: 3}
   - {fileID: 21300000, guid: 0c5ecece3d48b794d9ee5e486ca5b37b, type: 3}
   walkSide:
-  - {fileID: 21300000, guid: faccc3249f73184498a10a1f3a72f832, type: 3}
-  - {fileID: 21300000, guid: 77eaa5e79ecdcf94c9b6fa7d8f4219d2, type: 3}
-  - {fileID: 21300000, guid: 4acf9eb970de91749bce76a0b70c2375, type: 3}
-  - {fileID: 21300000, guid: 8ad583561f0de3c4fbe1197f2b70c39c, type: 3}
-  - {fileID: 21300000, guid: 0b7437231b70e9742a656a6e9387c835, type: 3}
-  - {fileID: 21300000, guid: 9f5bca7616b286f48b049de065c6ae22, type: 3}
-  - {fileID: 21300000, guid: 50db815796bb34a4186b4b12656a0bd2, type: 3}
-  - {fileID: 21300000, guid: 44d9beec0666c79428213b70430b19f0, type: 3}
-  - {fileID: 21300000, guid: 697420655847cf2408e1decc987a68d9, type: 3}
-  - {fileID: 21300000, guid: 36c3b5f11b6150141b2a4b37add102e3, type: 3}
+  - {fileID: 21300000, guid: cda93db818fd7584fa7332201410ba7b, type: 3}
+  - {fileID: 21300000, guid: 2d14a5bf5719eb446a5e0ffd1b1fd282, type: 3}
+  - {fileID: 21300000, guid: ed7245d13f4be6f44959f3c527e0b290, type: 3}
+  - {fileID: 21300000, guid: 0434b882260edc046bcd7af3f2b4f3e4, type: 3}
   attack1:
   - {fileID: 21300000, guid: 850b822e17ea28f499d06c1ef1bf19fb, type: 3}
   - {fileID: 21300000, guid: 14b8f67743fd7964b921c3600bf0d819, type: 3}
@@ -113,7 +107,23 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 1ccd298b9cb67da43b1702d1f8d67060, type: 3}
   - {fileID: 21300000, guid: 80f652c01f5ec884fafa04a66c493800, type: 3}
   - {fileID: 21300000, guid: fd9615374d57a984bbc036a9520617d8, type: 3}
-  death: []
+  death:
+  - {fileID: 21300000, guid: 814d41f3ba10c3c4498c0c48e6d8a914, type: 3}
+  - {fileID: 21300000, guid: b11f5bfad25fc714282dadf04a217337, type: 3}
+  - {fileID: 21300000, guid: 8fd814449f1e5c94788f1dd59ecd502d, type: 3}
+  - {fileID: 21300000, guid: c9dfbaba24a917c4c91f4b3f192a1cda, type: 3}
+  - {fileID: 21300000, guid: 2a86c7bc974b29b49a9e15525f728687, type: 3}
+  - {fileID: 21300000, guid: 68a86f1ae14127640abc13cbc89d6a10, type: 3}
+  - {fileID: 21300000, guid: 49ccadfb10024e948b5833d0b05a5a56, type: 3}
+  - {fileID: 21300000, guid: becfedf2334f5f24bbd3d2cb60687d07, type: 3}
+  - {fileID: 21300000, guid: 902f1e58053312d449bec21500aa6577, type: 3}
+  - {fileID: 21300000, guid: 5339cc9c6f1f8934dbc904d5b85f1052, type: 3}
+  - {fileID: 21300000, guid: f0f8bd8985cc0314fb86670daafe246b, type: 3}
+  - {fileID: 21300000, guid: 24a7909af8936f6479ce2fdd06e9c148, type: 3}
+  - {fileID: 21300000, guid: c63e66903887673458beddfe5ec60c53, type: 3}
+  - {fileID: 21300000, guid: 7cda9c834ec648240b50d2b97f614e69, type: 3}
+  - {fileID: 21300000, guid: ba8fda756b19ced48a837559272afb9f, type: 3}
+  - {fileID: 21300000, guid: 4641d3d6997d86c4d91ec07996e22b51, type: 3}
   sideFacesRight: 1
   attackFacesRight: 1
   referenceCanvasHeight: 512
