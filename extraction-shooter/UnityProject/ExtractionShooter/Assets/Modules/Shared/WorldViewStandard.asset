@@ -12,5 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 91b0e27cfe356d041873b28d6df020c8, type: 3}
   m_Name: WorldViewStandard
   m_EditorClassIdentifier: 
-  elevation: 45
+  elevation: 75
   verticalFieldOfView: 40

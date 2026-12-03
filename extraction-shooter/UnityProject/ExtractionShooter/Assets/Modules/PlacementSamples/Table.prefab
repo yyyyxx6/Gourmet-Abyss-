@@ -58,8 +58,8 @@ MonoBehaviour:
   anchorsRoot: {fileID: 8395405268370437940}
   sorter: {fileID: 6838428994659541740}
   spriteContact: {x: 0.5, y: 0}
-  width: 2.77
-  groundDepth: 5.36
+  width: 3.01
+  groundDepth: 5.06
   footprint: {x: 2.77, y: 1.385}
   useSourceDimensions: 1
 --- !u!1 &4395903066197563596
@@ -89,7 +89,7 @@ Transform:
   m_GameObject: {fileID: 4395903066197563596}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0, y: -0, z: -0}
+  m_LocalPosition: {x: -0, y: 2.53, z: -0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -135,8 +135,8 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: 0
-  m_Sprite: {fileID: 21300000, guid: b5d958d370da9574684b59f8dbb776c7, type: 3}
+  m_SortingOrder: -8112
+  m_Sprite: {fileID: 21300000, guid: 51b9a88245b9e1b40b75ffaba13a86b1, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -223,7 +223,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7529916527833247671}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
