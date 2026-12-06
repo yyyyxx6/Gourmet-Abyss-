@@ -20,6 +20,7 @@ namespace Game.Modules
         public bool xzGround;
         private void OnEnable() { Refresh(); }
         private void LateUpdate() { Refresh(); }
+        public static int WorldXZOrder(Vector3 contact) => Mathf.Clamp(Mathf.RoundToInt(-contact.z * 100f), -31000, 31000);
         public void Refresh()
         {
             if (visual == null) return;

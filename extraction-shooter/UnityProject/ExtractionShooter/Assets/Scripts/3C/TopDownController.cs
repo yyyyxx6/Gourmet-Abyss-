@@ -155,6 +155,7 @@ public class TopDownController : MonoBehaviour
         && (PlayerStateManager.instance == null || !PlayerStateManager.instance.isSettingUIActive);
     private PlayerMeleeCombat meleeCombat;
     private PlayerFrameVisual frameVisual;
+    private Vector3 currentMeleeAimPoint;
 
     [Header("饥饿/氧气受伤害反馈")]
     [Tooltip("为空则从 mainCamera 上取 CameraFollow")]
@@ -713,7 +714,12 @@ public class TopDownController : MonoBehaviour
     void Update()
     {
         if (isDead || IsSettlementBlockingInput()) return;
-        if (CombatHitPause.IsPaused(gameObject)) return;
+        if (CombatHitPause.IsPaused(gameObject))
+        {
+            // Local hit stop freezes the pose, but a short click must still reach the input buffer.
+            if (meleeCombat != null) meleeCombat.Tick(Input.GetButtonDown("Fire1"), Input.GetButton("Fire1"), 0f);
+            return;
+        }
         if (PlayerStateManager.instance != null && PlayerStateManager.instance.isSettingUIActive)
         {
             moveInput = Vector3.zero;
@@ -728,6 +734,7 @@ public class TopDownController : MonoBehaviour
         // 1. 输入处理
         HandleMovementInput();
         if (TryResolveAimPoint(Input.mousePosition, out var freshAim, out _)) currentAimPoint = freshAim;
+        if (TryResolveMeleeAimPoint(Input.mousePosition, out var meleeAim)) currentMeleeAimPoint = meleeAim;
 
         // 仅在「大地图战斗 + 本地战斗姿态」下处理射击（与武器显隐一致）
         if (ShouldShowWeaponVisuals())
@@ -1012,6 +1019,8 @@ public class TopDownController : MonoBehaviour
     {
         return currentAimPoint;
     }
+
+    public Vector3 GetMeleeAimPoint() => currentMeleeAimPoint;
 
     // 获取角色朝向
     public Vector3 GetCharacterForward()
@@ -1369,8 +1378,23 @@ public class TopDownController : MonoBehaviour
     // --- 旋转与瞄准逻辑 (核心 3D 修正) ---
     public bool TryResolveAimPoint(Vector2 screenPoint, out Vector3 point, out Collider hitCollider)
     {
-        return GourmetAbyss.CameraSystem.CameraAimUtility.TryResolve(mainCamera, screenPoint,
+        return GourmetAbyss.CameraSystem.CameraAimUtility.TryResolve(ResolveAimCamera(), screenPoint,
             aimLayerMask, groundLayerMask, transform.position.y, aimHeightOffset, out point, out hitCollider);
+    }
+
+    public bool TryResolveMeleeAimPoint(Vector2 screenPoint, out Vector3 point)
+    {
+        // The melee telegraph and its hit area lie on the player's ground plane. A tall
+        // enemy collider must not change that projection when the cursor crosses it.
+        return CameraAimUtility.TryResolveGround(ResolveAimCamera(), screenPoint, transform.position.y, out point);
+    }
+
+    private Camera ResolveAimCamera()
+    {
+        Camera active = CameraService.Active != null ? CameraService.Active.Camera : null;
+        if (active != null && active.isActiveAndEnabled) return active;
+        if (mainCamera != null && mainCamera.isActiveAndEnabled) return mainCamera;
+        return Camera.main;
     }
 
     private void Turn()

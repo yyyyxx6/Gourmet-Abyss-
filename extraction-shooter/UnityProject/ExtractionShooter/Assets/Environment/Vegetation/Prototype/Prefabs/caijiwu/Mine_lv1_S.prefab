@@ -5091,6 +5091,7 @@ GameObject:
   m_Component:
   - component: {fileID: 4167599689497934468}
   - component: {fileID: 9060601398724550276}
+  - component: {fileID: 5918469959512397682}
   m_Layer: 0
   m_Name: Square_VisualRoot
   m_TagString: Untagged
@@ -5107,7 +5108,7 @@ Transform:
   m_GameObject: {fileID: 8099709745516043665}
   serializedVersion: 2
   m_LocalRotation: {x: 0.38268343, y: -0, z: -0, w: 0.92387956}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: -0.4493109, z: 0.30568925}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -5130,6 +5131,21 @@ MonoBehaviour:
   updateMode: 1
   reverseForward: 0
   additionalEulerAngles: {x: 0, y: 0, z: 0}
+--- !u!114 &5918469959512397682
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8099709745516043665}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32148852466d39d40882f511c646492f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  visual: {fileID: 6820073325972490505}
+  contact: {fileID: 6649629573566832009}
+  normalizedContact: {x: 0.5, y: 0}
 --- !u!1001 &326988772675160495
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -17,6 +17,11 @@ public sealed class PlayerSpriteAnchor : MonoBehaviour
     public void ApplyAlignment()
     {
         if (spriteRenderer == null || spriteRenderer.sprite == null || spriteRenderer.transform.parent != transform) return;
+        if (!Application.isPlaying)
+        {
+            var player = GetComponentInParent<TopDownController>();
+            if (player != null) spriteRenderer.sortingOrder = Game.Modules.PlanarSprite.WorldXZOrder(player.transform.position);
+        }
         Sprite sprite = spriteRenderer.sprite;
         Vector2 pixel = Vector2.Scale(sprite.rect.size, normalizedAnchor) - sprite.pivot;
         if (spriteRenderer.flipX) pixel.x = -pixel.x;

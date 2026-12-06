@@ -56,6 +56,9 @@ public sealed class PlayerFrameVisual : MonoBehaviour
 
     private void LateUpdate()
     {
+        // Use the same foot-depth scale as the XZ decoration brush, including after
+        // moving across world Z=0. A fixed order makes the player always win/lose.
+        if (spriteRenderer != null) spriteRenderer.sortingOrder = Game.Modules.PlanarSprite.WorldXZOrder(transform.position);
         if (frames == null || spriteRenderer == null || controller == null) return;
         Camera camera = CameraService.Active != null ? CameraService.Active.Camera : Camera.main;
         if (camera == null) return;

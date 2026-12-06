@@ -10,6 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8627475099662878103}
   - component: {fileID: 3785417807414768152}
+  - component: {fileID: 3238645332268509033}
   m_Layer: 0
   m_Name: Square_VisualRoot
   m_TagString: Untagged
@@ -26,7 +27,7 @@ Transform:
   m_GameObject: {fileID: 3013561068584469916}
   serializedVersion: 2
   m_LocalRotation: {x: 0.38268343, y: -0, z: -0, w: 0.92387956}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: -0.037398156, z: 0.71760195}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -49,6 +50,21 @@ MonoBehaviour:
   updateMode: 1
   reverseForward: 0
   additionalEulerAngles: {x: 0, y: 0, z: 0}
+--- !u!114 &3238645332268509033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3013561068584469916}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32148852466d39d40882f511c646492f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  visual: {fileID: 366383883441818709}
+  contact: {fileID: 6649629573566832009}
+  normalizedContact: {x: 0.5, y: 0}
 --- !u!1 &4645857536683069197
 GameObject:
   m_ObjectHideFlags: 0
@@ -288,7 +304,7 @@ SpriteRenderer:
   m_LightmapParameters: {fileID: 0}
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: 0
+  m_SortingOrder: 1325
   m_Sprite: {fileID: 21300000, guid: caac435115755f54d86b534a5d577162, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0

@@ -497,6 +497,11 @@ public class MonsterSpawner : MonoBehaviour
             monster.transform.rotation = Quaternion.Euler(0f, randomYRotation, 0f);
         }
 
+        // Gatherables do not have a NavMeshAgent/gravity to correct an elevated
+        // spawn marker. Place their physical root on the floor, not at marker Y.
+        if (enemyHealth != null && enemyHealth.IsGatherable)
+            GroundGatherable(monster.transform);
+
         // 增加计数
         config.currentCount++;
 
@@ -508,6 +513,17 @@ public class MonsterSpawner : MonoBehaviour
         {
             Debug.Log($"{gameObject.name}: 生成 {config.monsterPrefab.name}，当前数量: {config.currentCount}/{GetEffectiveMaxCount(config)}");
         }
+    }
+
+    public static bool GroundGatherable(Transform target)
+    {
+        int floors = LayerMask.GetMask("Floor", "WalkableFloor");
+        Vector3 origin = target.position + Vector3.up * 10f;
+        if (!Physics.Raycast(origin, Vector3.down, out var floor, 30f, floors, QueryTriggerInteraction.Ignore)) return false;
+        Vector3 position = target.position;
+        position.y = floor.point.y;
+        target.position = position;
+        return true;
     }
 
     /// <summary>
