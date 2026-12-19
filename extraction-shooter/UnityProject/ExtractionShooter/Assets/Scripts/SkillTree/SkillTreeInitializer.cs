@@ -100,6 +100,14 @@ public class SkillTreeInitializer : MonoBehaviour
                 isRare = config.isRare == 1
             };
 
+            if (WeaponStatsManager.Instance != null)
+            {
+                skillData.currentLevel = Mathf.Clamp(WeaponStatsManager.Instance.GetMeleeSkillLevel(config.skillID), 0, config.maxLevel);
+                skillData.isLearned = skillData.currentLevel > 0 && skillData.currentLevel == config.maxLevel;
+            }
+            skillData.syncMeleeBuffLevel = level => WeaponStatsManager.Instance?.SetMeleeSkillBuffs(
+                config.skillID, config.buffEffects, Mathf.Clamp(level, 0, config.maxLevel));
+
             // 解析等级消耗字符串到 List<SkillLevelCost>
             skillData.levelCosts = config.levelCosts;
             //print("Config路径" + config.iconPath);
@@ -240,7 +248,9 @@ public class SkillTreeInitializer : MonoBehaviour
     private void ApplySkillEffects(SkillConfigData config, int level = 1)
     {
         var wsm = WeaponStatsManager.Instance;
-        if (wsm == null || string.IsNullOrEmpty(config.buffEffects)) return;
+        if (wsm == null || config == null) return;
+        wsm.SetMeleeSkillBuffs(config.skillID, config.buffEffects, level);
+        if (string.IsNullOrEmpty(config.buffEffects)) return;
 
         // 解析buff效果字符串，支持普通效果和地图密度元组效果
         string[] effects = config.buffEffects.Split(';');
@@ -291,10 +301,11 @@ public class SkillTreeInitializer : MonoBehaviour
         }
         // 普通效果 (statID,value)
         var normalMatch = Regex.Match(effect, @"\((\d+),([\d.-]+)\)");
-        if (normalMatch.Success)
+        if (normalMatch.Success &&
+            int.TryParse(normalMatch.Groups[1].Value, out int statID) &&
+            !WeaponStatsManager.IsMeleeBuffStat(statID) &&
+            float.TryParse(normalMatch.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float value))
         {
-            int statID = int.Parse(normalMatch.Groups[1].Value);
-            float value = float.Parse(normalMatch.Groups[2].Value, CultureInfo.InvariantCulture);
             ApplyStatEffect(statID, value, wsm, level);
         }
     }

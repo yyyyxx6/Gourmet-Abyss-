@@ -528,6 +528,14 @@ public class ExcelConfigReader : PersistentMonoSingleton<ExcelConfigReader>
             case 90: wsm.meleeLungeDistance1 = Mathf.Max(0f, stat.initialValue); break;
             case 91: wsm.meleeLungeDistance2 = Mathf.Max(0f, stat.initialValue); break;
             case 92: wsm.meleeLungeDistance3 = Mathf.Max(0f, stat.initialValue); break;
+            case 93: wsm.meleeCriticalChance = Mathf.Clamp01(stat.initialValue); break;
+            case 94: wsm.meleeCriticalMultiplier = Mathf.Max(1f, stat.initialValue); break;
+            case 95: wsm.meleeBladeCount = Mathf.Max(0, Mathf.RoundToInt(stat.initialValue)); break;
+            case 96: wsm.meleeBladeDamage = Mathf.Max(0f, stat.initialValue); break;
+            case 97: wsm.meleeBladeRange = Mathf.Max(0f, stat.initialValue); break;
+            case 98: wsm.meleeBladeSize = Mathf.Max(0f, stat.initialValue); break;
+            case 99: wsm.meleeBladeSpeed = Mathf.Max(0.1f, stat.initialValue); break;
+            case 100: wsm.meleeBladeSpreadAngle = Mathf.Clamp(stat.initialValue, 0f, 180f); break;
             case 71: wsm.deathRetentionRate = Mathf.Clamp01(stat.initialValue); break;
         }
     }

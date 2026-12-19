@@ -56,7 +56,7 @@ public class LevelParamRateItem
     }
 }
 
-public class WeaponStatsManager : PersistentMonoSingleton<WeaponStatsManager>
+public partial class WeaponStatsManager : PersistentMonoSingleton<WeaponStatsManager>
 {
     [Header("战镐近战（原 primary 字段保留为魔法弹的兼容数据，不改变旧技能ID）")]
     public bool useMeleeLoadout = true;
@@ -72,8 +72,21 @@ public class WeaponStatsManager : PersistentMonoSingleton<WeaponStatsManager>
     [Range(0f, 1f)] public float meleeQueueStartFraction = 0.65f;
     [Min(0f)] public float meleeDamageMultiplier = 1f;
     [Min(0f)] public float meleeLungeDistance1, meleeLungeDistance2, meleeLungeDistance3;
-    public float MeleeDamage(int step) => Mathf.Max(0f, step == 0 ? meleeDamage1 : step == 1 ? meleeDamage2 : meleeDamage3);
-    public float MeleeDuration(int step) => Mathf.Max(0.05f, step == 0 ? meleeDuration1 : step == 1 ? meleeDuration2 : meleeDuration3);
+    public float MeleeDamage(int step)
+    {
+        step = Mathf.Clamp(step, 0, 2);
+        float baseDamage = step == 0 ? meleeDamage1 : step == 1 ? meleeDamage2 : meleeDamage3;
+        return ScaleMeleeStat(baseDamage, 72 + step);
+    }
+
+    public float MeleeDuration(int step)
+    {
+        float speedMultiplier = Mathf.Max(0.0001f, 1f + GetMeleeBuff(80 + Mathf.Clamp(step, 0, 2)));
+        return Mathf.Max(0.05f, MeleeBaseDuration(step) / speedMultiplier);
+    }
+
+    public float MeleeBaseDuration(int step)
+        => Mathf.Max(0.05f, step == 0 ? meleeDuration1 : step == 1 ? meleeDuration2 : meleeDuration3);
     public float MeleeHitFraction(int step)
     {
         float perStep = step == 0 ? meleeHitFraction1 : step == 1 ? meleeHitFraction2 : meleeHitFraction3;

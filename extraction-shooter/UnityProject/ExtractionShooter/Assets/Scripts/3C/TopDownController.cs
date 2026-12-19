@@ -153,9 +153,12 @@ public class TopDownController : MonoBehaviour
     public Vector3 VisualMoveInput => moveInput;
     public bool CanUseCombatActions => enabled && canPlayerMove && !isDead && !IsSettlementBlockingInput() && ShouldShowWeaponVisuals()
         && (PlayerStateManager.instance == null || !PlayerStateManager.instance.isSettingUIActive);
+#if UNITY_EDITOR
+    internal bool ShowMeleeBuffDebugPanel => isActiveAndEnabled && meleeCombat != null && !isDead
+        && !IsSettlementBlockingInput() && ShouldShowWeaponVisuals();
+#endif
     private PlayerMeleeCombat meleeCombat;
     private PlayerFrameVisual frameVisual;
-    private Vector3 currentMeleeAimPoint;
 
     [Header("饥饿/氧气受伤害反馈")]
     [Tooltip("为空则从 mainCamera 上取 CameraFollow")]
@@ -734,7 +737,6 @@ public class TopDownController : MonoBehaviour
         // 1. 输入处理
         HandleMovementInput();
         if (TryResolveAimPoint(Input.mousePosition, out var freshAim, out _)) currentAimPoint = freshAim;
-        if (TryResolveMeleeAimPoint(Input.mousePosition, out var meleeAim)) currentMeleeAimPoint = meleeAim;
 
         // 仅在「大地图战斗 + 本地战斗姿态」下处理射击（与武器显隐一致）
         if (ShouldShowWeaponVisuals())
@@ -1020,7 +1022,8 @@ public class TopDownController : MonoBehaviour
         return currentAimPoint;
     }
 
-    public Vector3 GetMeleeAimPoint() => currentMeleeAimPoint;
+    public Vector3 GetMeleeAimPoint()
+        => TryResolveMeleeAimPoint(Input.mousePosition, out var point) ? point : transform.position + transform.forward;
 
     // 获取角色朝向
     public Vector3 GetCharacterForward()
@@ -1384,9 +1387,12 @@ public class TopDownController : MonoBehaviour
 
     public bool TryResolveMeleeAimPoint(Vector2 screenPoint, out Vector3 point)
     {
-        // The melee telegraph and its hit area lie on the player's ground plane. A tall
-        // enemy collider must not change that projection when the cursor crosses it.
-        return CameraAimUtility.TryResolveGround(ResolveAimCamera(), screenPoint, transform.position.y, out point);
+        Camera camera = ResolveAimCamera();
+        float groundY = transform.position.y;
+        if (camera != null && meleeCombat != null
+            && meleeCombat.GetHitQuery(groundY).TryAimAtBody(camera.ScreenPointToRay(screenPoint), out point))
+            return true;
+        return CameraAimUtility.TryResolveGround(camera, screenPoint, groundY, out point);
     }
 
     private Camera ResolveAimCamera()

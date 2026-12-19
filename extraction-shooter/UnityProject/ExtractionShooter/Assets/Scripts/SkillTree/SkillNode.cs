@@ -36,6 +36,7 @@ public class SkillNodeData
 
     [Header("技能效果（可选）")]
     public UnityEvent onSkillLearned;
+    internal Action<int> syncMeleeBuffLevel;
 
     [Header("技能属性加成")]
     public float attackMultiplier = 1f;
@@ -959,6 +960,7 @@ public class SkillNode : MonoBehaviour, IPointerEnterHandler, IPointerExitHandle
     {
         skillData.currentLevel = 0;
         skillData.isLearned = false;
+        skillData.syncMeleeBuffLevel?.Invoke(0);
         SetState(SkillNodeState.Locked, true);
         SetVisibility(false, true);
 

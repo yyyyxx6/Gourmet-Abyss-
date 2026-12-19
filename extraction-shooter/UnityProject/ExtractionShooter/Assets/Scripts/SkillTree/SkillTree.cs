@@ -718,6 +718,7 @@ public class SkillTree : MonoSingleton<SkillTree>
         {
             node.skillData.currentLevel = PlayerPrefs.GetInt($"Skill_{node.skillData.skillID}_Level", 0);
             node.skillData.isLearned = PlayerPrefs.GetInt($"Skill_{node.skillData.skillID}_Learned", 0) == 1;
+            node.skillData.syncMeleeBuffLevel?.Invoke(node.skillData.currentLevel);
         }
 
         revealedNodes.Clear();

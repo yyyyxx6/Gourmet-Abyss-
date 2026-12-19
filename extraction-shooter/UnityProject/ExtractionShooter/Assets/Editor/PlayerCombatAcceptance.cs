@@ -4,15 +4,20 @@ using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public static class PlayerCombatAcceptance
 {
     private const string Key = "GourmetAbyss.PlayerCombatAcceptance";
+    private const string MeleeBuffKey = "GourmetAbyss.PlayerCombatAcceptance.MeleeBuffs";
+    private const string ReviewSceneCount = MeleeBuffKey + ".SceneCount";
+    private const string ReviewMenu = "Tools/Player 2D/运行近战 Buff 回归 (54)";
     private static int assertions;
     [InitializeOnLoadMethod]
     private static void Resume()
     {
         if (SessionState.GetBool(Key, false)) EditorApplication.update += OnUpdate;
+        if (SessionState.GetInt(ReviewSceneCount, 0) > 0) EditorApplication.playModeStateChanged += RestoreReviewScenes;
     }
 
     // Run without -quit: exits after the actual Play Mode assertions.
@@ -24,23 +29,87 @@ public static class PlayerCombatAcceptance
         EditorApplication.isPlaying = true;
     }
 
+    [MenuItem(ReviewMenu, true)]
+    private static bool CanRunMeleeBuffs()
+        => !EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling;
+
+    [MenuItem(ReviewMenu)]
+    public static void BeginMeleeBuffs()
+    {
+        if (!Application.isBatchMode)
+        {
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                if (!SceneManager.GetSceneAt(i).isDirty) continue;
+                Debug.LogWarning("当前场景有未保存的改动。请保存场景，再运行近战 Buff 回归。");
+                return;
+            }
+
+            var scenes = EditorSceneManager.GetSceneManagerSetup();
+            SessionState.SetInt(ReviewSceneCount, scenes.Length);
+            for (int i = 0; i < scenes.Length; i++)
+            {
+                SessionState.SetString(ReviewSceneCount + ".Path" + i, scenes[i].path);
+                SessionState.SetBool(ReviewSceneCount + ".Loaded" + i, scenes[i].isLoaded);
+                SessionState.SetBool(ReviewSceneCount + ".Active" + i, scenes[i].isActive);
+            }
+            EditorApplication.playModeStateChanged += RestoreReviewScenes;
+        }
+        SessionState.SetBool(MeleeBuffKey, true);
+        Begin();
+    }
+
+    private static void RestoreReviewScenes(PlayModeStateChange change)
+    {
+        if (change != PlayModeStateChange.EnteredEditMode) return;
+        EditorApplication.playModeStateChanged -= RestoreReviewScenes;
+        int count = SessionState.GetInt(ReviewSceneCount, 0);
+        SessionState.EraseInt(ReviewSceneCount);
+        var scenes = new SceneSetup[count];
+        for (int i = 0; i < count; i++)
+        {
+            string pathKey = ReviewSceneCount + ".Path" + i;
+            string loadedKey = ReviewSceneCount + ".Loaded" + i;
+            string activeKey = ReviewSceneCount + ".Active" + i;
+            scenes[i] = new SceneSetup
+            {
+                path = SessionState.GetString(pathKey, ""),
+                isLoaded = SessionState.GetBool(loadedKey, false),
+                isActive = SessionState.GetBool(activeKey, false)
+            };
+            SessionState.EraseString(pathKey);
+            SessionState.EraseBool(loadedKey);
+            SessionState.EraseBool(activeKey);
+        }
+        if (count > 0 && Array.TrueForAll(scenes, scene => !string.IsNullOrEmpty(scene.path)))
+            EditorApplication.delayCall += () => EditorSceneManager.RestoreSceneManagerSetup(scenes);
+    }
+
     private static void OnUpdate()
     {
         if (!EditorApplication.isPlaying || EditorApplication.isCompiling) return;
         EditorApplication.update -= OnUpdate;
         SessionState.SetBool(Key, false);
+        bool meleeBuffs = SessionState.GetBool(MeleeBuffKey, false);
+        SessionState.SetBool(MeleeBuffKey, false);
+        string resultPath = meleeBuffs ? "Library/MeleeBuff54-acceptance.txt" : "Library/PlayerCombat-acceptance.txt";
         try
         {
-            Run();
-            File.WriteAllText("Library/PlayerCombat-acceptance.txt", "PASS: " + assertions + " Play Mode assertions.\n");
-            Debug.Log("PLAYER_COMBAT_ACCEPTANCE_PASS: " + assertions);
-            EditorApplication.Exit(0);
+            if (meleeBuffs)
+                assertions = PlayerMeleeBuffAcceptance.Run();
+            else
+                Run();
+            File.WriteAllText(resultPath, "PASS: " + assertions + " Play Mode assertions.\n");
+            Debug.Log((meleeBuffs ? "MELEE_BUFF_ACCEPTANCE_PASS: " : "PLAYER_COMBAT_ACCEPTANCE_PASS: ") + assertions);
+            if (meleeBuffs && !Application.isBatchMode) EditorApplication.isPlaying = false;
+            else EditorApplication.Exit(0);
         }
         catch (Exception e)
         {
             Debug.LogException(e);
-            File.WriteAllText("Library/PlayerCombat-acceptance.txt", "FAIL: " + e);
-            EditorApplication.Exit(1);
+            File.WriteAllText(resultPath, "FAIL: " + e);
+            if (meleeBuffs && !Application.isBatchMode) EditorApplication.isPlaying = false;
+            else EditorApplication.Exit(1);
         }
     }
 

@@ -325,6 +325,18 @@ public class BattleValManager : PersistentMonoSingleton<BattleValManager>
         return true;
     }
 
+    /// <summary>Update a learned durability cap without granting free durability mid-run.</summary>
+    public void RefreshMeleeDurabilityMax(int maximum)
+    {
+        maximum = Mathf.Max(0, maximum);
+        if (primaryAmmoMax == maximum) return;
+        primaryAmmoMax = maximum;
+        primaryReserveAmmoMax = primaryAmmoMax;
+        primaryAmmoCurrent = Mathf.Clamp(primaryAmmoCurrent, 0, primaryAmmoMax);
+        primaryReserveAmmoCurrent = Mathf.Clamp(primaryReserveAmmoCurrent, 0, primaryAmmoMax);
+        OnPrimaryAmmoChanged?.Invoke();
+    }
+
     public bool TryConsumeMeleeDurability()
     {
         if (primaryAmmoCurrent <= 0) { OnPrimaryAmmoEmpty?.Invoke(); return false; }
@@ -500,7 +512,7 @@ public class BattleValManager : PersistentMonoSingleton<BattleValManager>
         if (WeaponStatsManager.Instance.useMeleeLoadout)
         {
             // Fire1 durability has no reload; Fire2 retains the former projectile reservoir/magazine.
-            primaryAmmoMax = Mathf.Max(0, WeaponStatsManager.Instance.meleeDurabilityMax);
+            primaryAmmoMax = WeaponStatsManager.Instance.EffectiveMeleeDurabilityMax;
             primaryAmmoConsumePerShot = 1;
             primaryReserveAmmoMax = primaryAmmoMax;
             secondaryAmmoMax = WeaponStatsManager.Instance.primaryAmmoMax;
@@ -588,7 +600,7 @@ public class BattleValManager : PersistentMonoSingleton<BattleValManager>
             secondaryReserveAmmoMax = WeaponStatsManager.Instance.secondaryMagazineCapacity;
             if (WeaponStatsManager.Instance.useMeleeLoadout)
             {
-                primaryAmmoMax = Mathf.Max(0, WeaponStatsManager.Instance.meleeDurabilityMax);
+                primaryAmmoMax = WeaponStatsManager.Instance.EffectiveMeleeDurabilityMax;
                 primaryAmmoConsumePerShot = 1;
                 primaryReserveAmmoMax = primaryAmmoMax;
                 secondaryAmmoMax = Mathf.Max(0, newPrimaryAmmoMax);

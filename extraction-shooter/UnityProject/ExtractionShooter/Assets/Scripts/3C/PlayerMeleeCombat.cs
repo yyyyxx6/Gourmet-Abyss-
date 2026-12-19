@@ -11,6 +11,10 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
     public LayerMask obstacleLayers;
     public Material effectMaterial;
     public float hitHeight = 0.8f;
+    [Tooltip("以出刀高度为基准，上下各覆盖的距离。")]
+    [Min(0.05f)] public float hitVerticalReach = 1.5f;
+    [Tooltip("允许受击目标与玩家逻辑根节点之间的最大高度差。")]
+    [Min(0f)]
     public float verticalTolerance = 1.5f;
     [Tooltip("从命中帧开始持续检测的秒数；同一敌人每段仍只扣血一次。")]
     [Min(0f)] public float hitWindowDuration = 0.09f;
@@ -22,9 +26,9 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
     public Vector3 AttackDirection { get; private set; } = Vector3.forward;
     public float AttackProgress => duration > 0f ? Mathf.Clamp01(elapsed / duration) : 0f;
     public bool LocksMovement => IsAttacking;
-    public float AttackRadius => (Stats != null ? (ComboStep == 2 ? Stats.meleeSlamRadius : Stats.meleeRange) : 2.2f)
+    public float AttackRadius => (Stats != null ? Stats.MeleeAttackRadius(ComboStep) : 2.2f)
         * (1f + Mathf.Max(0f, controller != null ? controller.currentAttackRangeRate : 0f));
-    public float AttackAngle => ComboStep == 2 ? 360f : Stats != null ? Stats.meleeArcAngle : 120f;
+    public float AttackAngle => ComboStep == 2 ? 360f : Stats != null ? Stats.MeleeSwingAngle : 120f;
     public Vector3 AttackCenter => GetAttackCenter(transform.position);
     public bool IsDamageWindow => IsAttacking && lungeRemaining <= 0f && elapsed >= hitTime && !hitApplied;
     public bool IsWindingUp => IsAttacking && (elapsed < hitTime || lungeRemaining > 0f);
@@ -38,7 +42,13 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
     private readonly HashSet<EnemyHealth> hitTargets = new HashSet<EnemyHealth>();
     private WeaponStatsManager Stats => WeaponStatsManager.Instance;
 
-    private void Awake() => controller = GetComponent<TopDownController>();
+    private void Awake()
+    {
+        controller = GetComponent<TopDownController>();
+#if UNITY_EDITOR
+        if (controller != null) gameObject.AddComponent<MeleeBuffDebugPanel>();
+#endif
+    }
     public void Cancel()
     {
         IsAttacking = false; queued = false; nextStep = 0; chainUntil = 0f;
@@ -69,7 +79,11 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
             if (!hitApplied && !lunging && elapsed >= hitTime)
             {
                 // Sample at least once even if a slow frame steps across the entire active window.
-                if (!sampledHit || elapsed <= hitWindowEnd) { ResolveHit(); sampledHit = true; }
+                if (!sampledHit || elapsed <= hitWindowEnd)
+                {
+                    if (!sampledHit) MeleeBladeWave.Emit(this, Stats);
+                    ResolveHit(); sampledHit = true;
+                }
                 if (elapsed >= hitWindowEnd) hitApplied = true;
             }
             if (elapsed < duration || lunging) return;
@@ -173,21 +187,17 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
         return origin + AttackDirection * offset * (1f + Mathf.Max(0f, rangeRate));
     }
 
-    private Collider[] GetAttackCandidates(Vector3 center, float radius)
-    {
-        return Physics.OverlapSphere(center + Vector3.up * hitHeight,
-            radius + verticalTolerance, targetLayers, QueryTriggerInteraction.Collide);
-    }
+    internal MeleeHitQuery GetHitQuery(float groundY)
+        => new MeleeHitQuery(this, groundY);
 
-    private bool TryGetHitContact(Collider candidate, Vector3 origin, Vector3 center, float radius, float angle,
-        out EnemyHealth target, out Vector3 contact)
+    private bool TryGetHitContact(MeleeHitQuery query, Collider candidate, Vector3 origin, Vector3 center,
+        float radius, float angle, out EnemyHealth target, out Vector3 contact)
     {
-        target = candidate.GetComponentInParent<EnemyHealth>();
+        target = query.GetTarget(candidate);
         contact = center;
-        if (target == null || target.IsDead || target.transform.IsChildOf(transform) || hitTargets.Contains(target)) return false;
-        if (Mathf.Abs(target.transform.position.y - origin.y) > verticalTolerance) return false;
+        if (target == null || hitTargets.Contains(target)) return false;
         return TryContact(candidate, center, AttackDirection, radius, angle, center.y + hitHeight, out contact)
-            && !Physics.Linecast(origin + Vector3.up * hitHeight, contact, obstacleLayers, QueryTriggerInteraction.Ignore);
+            && !query.IsBlocked(origin + Vector3.up * hitHeight, contact);
     }
 
     private bool HasHittableTarget(Vector3 origin)
@@ -195,9 +205,10 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
         Vector3 center = GetAttackCenter(origin);
         float radius = AttackRadius;
         float angle = AttackAngle;
-        foreach (Collider candidate in GetAttackCandidates(center, radius))
+        MeleeHitQuery query = GetHitQuery(origin.y);
+        foreach (Collider candidate in query.OverlapSwing(center, radius))
         {
-            if (TryGetHitContact(candidate, origin, center, radius, angle, out _, out _)) return true;
+            if (TryGetHitContact(query, candidate, origin, center, radius, angle, out _, out _)) return true;
         }
         return false;
     }
@@ -208,14 +219,19 @@ public sealed class PlayerMeleeCombat : MonoBehaviour
         float angle = AttackAngle;
         Vector3 origin = transform.position;
         Vector3 center = AttackCenter;
+        MeleeHitQuery query = GetHitQuery(origin.y);
         bool hit = false;
-        foreach (Collider candidate in GetAttackCandidates(center, radius))
+        foreach (Collider candidate in query.OverlapSwing(center, radius))
         {
-            if (!TryGetHitContact(candidate, origin, center, radius, angle, out var target, out var contact)) continue;
+            if (!TryGetHitContact(query, candidate, origin, center, radius, angle, out var target, out var contact)) continue;
             hitTargets.Add(target);
-            float damage = Stats != null ? Stats.MeleeDamage(ComboStep) * Stats.meleeDamageMultiplier : 10f;
+            bool critical = false;
+            float damage = Stats != null ? Stats.MeleeAttackDamage(ComboStep, out critical) : 10f;
             Vector3 push = target.transform.position - origin; push.y = 0f; push.Normalize();
             target.TakeDamage(damage, contact, -push);
+#if UNITY_EDITOR
+            if (critical) MeleeBuffDebugPanel.ReportCriticalHit(transform, contact, damage, $"第 {ComboStep + 1} 段");
+#endif
             Rigidbody body = target.GetComponent<Rigidbody>();
             if (body != null && !body.isKinematic) body.AddForce(push * 1.5f, ForceMode.Impulse);
             else target.ApplyMeleeKnockback(push, 0.12f);

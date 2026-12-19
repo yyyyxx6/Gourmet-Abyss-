@@ -45,6 +45,8 @@ public class EnemyHealth : MonoBehaviour
     [SerializeField] private Color flashColor = Color.white;
     [SerializeField] private float scaleMultiplier = 1.2f;
     [SerializeField] private float scaleDuration = 0.15f;
+    [Tooltip("用于受击缩放的美术子节点，碰撞体应挂在独立节点上。")]
+    [SerializeField] private Transform hitBounceVisual;
     [SerializeField] private GameObject hitParticlePrefab;
     [SerializeField] private Transform hitParticleSpawnPoint;
     
@@ -97,7 +99,9 @@ public class EnemyHealth : MonoBehaviour
     private Dictionary<Renderer, MaterialPropertyBlock[]> originalPropertyBlocks = new Dictionary<Renderer, MaterialPropertyBlock[]>();
     private readonly List<SpriteRenderer> spriteRenderersForFlash = new List<SpriteRenderer>();
     private readonly Dictionary<SpriteRenderer, Color> originalSpriteColors = new Dictionary<SpriteRenderer, Color>();
-    private Vector3 originalScale;
+    private Coroutine scaleBounceRoutine;
+    private Transform bouncingVisual;
+    private Vector3 originalVisualScale;
     private CameraFollow cameraFollow;
     private EnemyAI enemyAI;
     private BossAI bossAI;
@@ -120,7 +124,6 @@ public class EnemyHealth : MonoBehaviour
     private void Awake()
     {
         currentHealth = maxHealth;
-        originalScale = transform.localScale;
         
         GetAllRenderers();
         
@@ -459,7 +462,7 @@ public class EnemyHealth : MonoBehaviour
     private IEnumerator HitFeedbackCoroutine(Vector3 hitPoint, Vector3 hitNormal, bool playHitAnimation = true, bool spawnHitParticle = true)
     {
         StartCoroutine(FlashWhiteCoroutine());
-        StartCoroutine(ScaleBounceCoroutine());
+        PlayScaleBounce();
         if (spawnHitParticle)
         {
             SpawnHitParticle(hitPoint, hitNormal);
@@ -547,29 +550,60 @@ public class EnemyHealth : MonoBehaviour
         }
     }
     
+    private void PlayScaleBounce()
+    {
+        StopScaleBounce();
+        if (scaleDuration <= 0f) return;
+        bouncingVisual = FindBounceVisual();
+        if (bouncingVisual == null) return;
+
+        originalVisualScale = bouncingVisual.localScale;
+        scaleBounceRoutine = StartCoroutine(ScaleBounceCoroutine());
+    }
+
+    private Transform FindBounceVisual()
+    {
+        if (IsVisualOnly(hitBounceVisual)) return hitBounceVisual;
+        if (animator != null && IsVisualOnly(animator.transform)) return animator.transform;
+        foreach (Renderer renderer in allRenderers)
+        {
+            if ((renderer is SpriteRenderer || renderer is SkinnedMeshRenderer || renderer is MeshRenderer)
+                && IsVisualOnly(renderer.transform))
+                return renderer.transform;
+        }
+        return null;
+    }
+
+    private bool IsVisualOnly(Transform visual)
+        => visual != null && visual != transform && visual.IsChildOf(transform)
+            && visual.GetComponentInChildren<Collider>(true) == null;
+
     private IEnumerator ScaleBounceCoroutine()
     {
-        Vector3 targetScale = originalScale * scaleMultiplier;
-        
-        float elapsedTime = 0f;
-        while (elapsedTime < scaleDuration / 2)
+        for (float elapsed = 0f; elapsed < scaleDuration && bouncingVisual != null; elapsed += Time.deltaTime)
         {
-            transform.localScale = Vector3.Lerp(originalScale, targetScale, elapsedTime / (scaleDuration / 2));
-            elapsedTime += Time.deltaTime;
+            float amount = 1f - Mathf.Abs(elapsed / scaleDuration * 2f - 1f);
+            bouncingVisual.localScale = originalVisualScale * Mathf.Lerp(1f, scaleMultiplier, amount);
             yield return null;
         }
-        
-        elapsedTime = 0f;
-        while (elapsedTime < scaleDuration / 2)
-        {
-            transform.localScale = Vector3.Lerp(targetScale, originalScale, elapsedTime / (scaleDuration / 2));
-            elapsedTime += Time.deltaTime;
-            yield return null;
-        }
-        
-        transform.localScale = originalScale;
+        RestoreBounceVisual();
     }
-    
+
+    private void StopScaleBounce()
+    {
+        if (scaleBounceRoutine != null) StopCoroutine(scaleBounceRoutine);
+        RestoreBounceVisual();
+    }
+
+    private void RestoreBounceVisual()
+    {
+        if (bouncingVisual != null) bouncingVisual.localScale = originalVisualScale;
+        bouncingVisual = null;
+        scaleBounceRoutine = null;
+    }
+
+    private void OnDisable() => StopScaleBounce();
+
     private void SpawnHitParticle(Vector3 hitPoint, Vector3 hitNormal)
     {
         if (hitParticlePrefab != null)

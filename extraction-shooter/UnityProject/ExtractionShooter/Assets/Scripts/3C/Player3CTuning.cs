@@ -69,7 +69,7 @@ public sealed class PlayerMeleeTuning
 
     public static PlayerMeleeTuning Capture(WeaponStatsManager s) => new PlayerMeleeTuning
     {
-        duration1 = s.MeleeDuration(0), duration2 = s.MeleeDuration(1), duration3 = s.MeleeDuration(2),
+        duration1 = s.MeleeBaseDuration(0), duration2 = s.MeleeBaseDuration(1), duration3 = s.MeleeBaseDuration(2),
         hit1 = s.MeleeHitFraction(0), hit2 = s.MeleeHitFraction(1), hit3 = s.MeleeHitFraction(2),
         lunge1 = s.MeleeLungeDistance(0), lunge2 = s.MeleeLungeDistance(1), lunge3 = s.MeleeLungeDistance(2),
         queueStart = s.MeleeQueueStartFraction, comboWindow = s.meleeComboWindow,
